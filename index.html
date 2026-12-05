@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="plumber-token" content="__PLUMBER_TOKEN__">
+<meta name="color-scheme" content="dark">
+<title>Token Plumber — 대화 기록 정리기</title>
+<script>try{var t=localStorage.getItem('tp-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#000; --s1:#0a0a0a; --s2:#121212; --s3:#1b1b1b;
+  --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.18);
+  --tx:#fff; --sub:#9a9a9a; --dim:#6f6f6f;
+  --gold:#f39c12; --gold-ink:#000; --hot:#ff6a3d; --ok:#59c08a;
+  --hatch:rgba(243,156,18,.38);
+  --pipe:#2e2e2e; --pipe-hi:#4b4b4b; --glass:#0e1518; --water:#7fd3e6; --sludge:#8a5a12; --sludge2:#4f3206;
+  --ff:"Outfit","Pretendard","Inter","Segoe UI","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono","Consolas","D2Coding",ui-monospace,monospace;
+}
+/* 기본은 검정. 흰색은 위쪽 버튼으로 골랐을 때만 (기기 설정은 따르지 않는다) */
+:root[data-theme=light]{
+  color-scheme:light; --bg:#fff; --s1:#fafafa; --s2:#f2f2f2; --s3:#e4e4e4;
+  --line:rgba(0,0,0,.11); --line2:rgba(0,0,0,.24);
+  --tx:#0d0d0d; --sub:#595959; --dim:#7a7a7a;
+  --gold:#a85f00; --gold-ink:#fff; --hot:#c2410c; --ok:#18794e; --hatch:rgba(168,95,0,.32);
+    --pipe:#c4c4c4; --pipe-hi:#e2e2e2; --glass:#eef7fa; --water:#1f8fae; --sludge:#8a5a12; --sludge2:#4f3206;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 var(--ff);letter-spacing:-.005em}
+button,input,select{font:inherit;color:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.wrap{max-width:1240px;margin:0 auto;padding:0 28px 140px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* 머리 */
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:34px 0 26px;flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;gap:6px}
+.brand b{font-size:13px;letter-spacing:.34em;font-weight:600}
+.brand h1{margin:0;font-size:30px;line-height:1.15;font-weight:600;letter-spacing:-.03em}
+.top-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.scaninfo{color:var(--sub);font-size:13px;margin-right:6px}
+.btn{min-height:44px;padding:0 18px;background:transparent;border:1px solid var(--line2);border-radius:0;cursor:pointer;
+  white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.btn:hover:not(:disabled){background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:var(--gold-ink);font-weight:600}
+.btn.pri:hover:not(:disabled){background:var(--tx);border-color:var(--tx);color:var(--bg)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn.quiet{border-color:transparent;color:var(--sub)}
+.btn.danger:hover:not(:disabled){background:var(--hot);border-color:var(--hot);color:#fff}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.theme{display:inline-flex;border:1px solid var(--line2)}
+.theme button{min-height:42px;min-width:52px;padding:0 13px;background:transparent;border:0;border-radius:0;cursor:pointer;color:var(--sub);font-size:13px;white-space:nowrap}
+.theme button+button{border-left:1px solid var(--line2)}
+.theme button:hover{color:var(--tx)}
+.theme button[aria-pressed=true]{background:var(--tx);color:var(--bg);font-weight:600}
+
+.banner{border:1px solid var(--gold);padding:12px 16px;margin:0 0 18px;font-size:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner.err{border-color:var(--hot)}
+
+/* 배관 — 디스크가 어디에 얼마나 쌓였나 */
+.pipe-box{border-top:1px solid var(--line);padding:22px 0 8px}
+.pipe-cap{display:flex;justify-content:space-between;gap:16px;font-size:13px;color:var(--sub);margin-bottom:12px;flex-wrap:wrap}
+.legend{display:flex;gap:18px;flex-wrap:wrap}
+.legend i{display:inline-block;width:22px;height:10px;vertical-align:-1px;margin-right:7px;background:var(--s3);border:1px solid var(--line2)}
+.legend i.h{background:repeating-linear-gradient(-55deg,var(--gold) 0 3px,transparent 3px 7px);border-color:var(--gold)}
+.legend i.l-ok{background:var(--water);border-color:var(--water)}
+.legend i.l-mid{background:linear-gradient(to top,var(--sludge) 50%,var(--glass) 50%);border-color:var(--gold)}
+.legend i.l-hv{background:var(--sludge);border-color:var(--hot)}
+
+/* 배관실 — 배관 하나가 대화 하나 */
+.scene{position:relative;background:var(--s1);border:1px solid var(--line);overflow:hidden}
+.scene svg{display:block;width:100%}
+.scene-foot{font-size:13px;color:var(--sub);margin:10px 0 0}
+.pl-bubble{position:absolute;right:14px;top:14px;width:198px;z-index:2;display:block;text-align:left;background:var(--bg);border:1px solid var(--line2);border-radius:0;padding:11px 13px 12px;cursor:pointer}
+.pl-bubble:hover{border-color:var(--gold)}
+.pl-bubble::after{content:"";position:absolute;left:46%;bottom:-6px;width:10px;height:10px;background:var(--bg);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg)}
+.pl-bubble .st{display:block;font-size:14px;font-weight:600}
+.pl-bubble .st.heavy{color:var(--hot)} .pl-bubble .st.mid{color:var(--gold)}
+.pl-bubble .bt{display:block;font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-bubble .bn{display:block;font-size:12.5px;color:var(--sub);margin-top:2px}
+.pp{cursor:pointer;outline:none}
+.pp path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.pp .hit{stroke:transparent;pointer-events:stroke}
+.pp .edge{stroke:var(--s1)} .pp .body{stroke:var(--pipe)} .pp .hi{stroke:var(--pipe-hi)}
+.pp:hover .body,.pp:focus-visible .body,.pp.on .body{stroke:var(--gold)}
+.pp .lb{font-size:11px;fill:var(--sub)}
+.pp:hover .lb,.pp:focus-visible .lb,.pp.on .lb{fill:var(--tx)}
+.pp .tg{font:700 10.5px var(--mono);text-anchor:middle;fill:#fff;stroke:var(--sludge2);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
+.flow{fill:none;stroke:var(--water);stroke-linecap:round;stroke-dasharray:8 14;animation:flow var(--d,2s) linear infinite}
+@keyframes flow{to{stroke-dashoffset:-22}}
+.drip{fill:var(--sludge);transform-box:fill-box;transform-origin:center top;animation:drip 2.4s ease-in infinite}
+@keyframes drip{0%{transform:translateY(-2px) scaleY(.4);opacity:0}15%{opacity:1}80%{opacity:1}100%{transform:translateY(22px);opacity:0}}
+.pl-bob{animation:bob 2.6s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-2px)}}
+.pl-blink{transform-box:fill-box;transform-origin:center;animation:blink 4.6s infinite}
+@keyframes blink{0%,94%,100%{transform:scaleY(1)}96.5%{transform:scaleY(.08)}}
+.pl-mag{transform-box:fill-box;transform-origin:20% 92%;animation:peer 3.4s ease-in-out infinite alternate}
+@keyframes peer{from{transform:rotate(-2.5deg)}to{transform:rotate(3deg)}}
+.pl-glow{animation:glow 1.9s ease-in-out infinite alternate}
+@keyframes glow{from{opacity:.22}to{opacity:.5}}
+.pl-noev{pointer-events:none}
+.pl-hit{pointer-events:all;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+.pl-hit:focus,.pl-hit:focus-visible{outline:none;stroke:none}
+/* 헤드램프: 서 있을 땐 꺼져 있고, 누르면 깜빡 하고 켜진다 */
+#scenesvg.lamp-off .pl-beam,#scenesvg.lamp-off .pl-spot{display:none}
+#scenesvg.lamp-off .pl-glow{animation:none;opacity:0}
+#scenesvg.lamp-off .pl-lens{fill:#9a9a9a}
+.pl-beam{animation:lampon .45s ease-out}
+@keyframes lampon{0%{opacity:0}25%{opacity:1}40%{opacity:.25}65%{opacity:1}}
+.pl-sign{cursor:pointer;transition:opacity .25s}
+.pl-sign-sw{transform-box:fill-box;transform-origin:50% 100%;animation:signsway 2.6s ease-in-out infinite}
+.pl-sign-t{font:800 13px var(--ff);fill:#1a1208;letter-spacing:.5px;pointer-events:none}
+@keyframes signsway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(3deg)}}
+#scenesvg:not(.lamp-off) .pl-sign{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.pl-sign-sw{animation:none}}
+.pl-pop{font:700 11px var(--mono);fill:var(--gold);transform-box:fill-box;animation:popup .7s ease-out forwards}
+@keyframes popup{to{transform:translateY(-16px);opacity:0}}
+.pl-hud{position:absolute;left:12px;bottom:22px;z-index:2;background:var(--bg);border:1px solid var(--line2);padding:6px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.pl-hud.done{border-color:var(--gold);color:var(--gold)}
+.pl-walking .pl-bob{animation:none}
+.walk-hint{font-size:13px;color:var(--sub);margin:4px 0 0}
+.walk-hint kbd{font:600 11.5px var(--mono);border:1px solid var(--line2);padding:1px 6px;margin:0 2px;color:var(--tx)}
+.walk-hint.on{color:var(--tx)}
+
+/* 숫자 네 칸 */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:22px}
+.stat{padding:20px 22px 20px 0;border-right:1px solid var(--line);margin-right:22px;min-width:0;text-align:left;background:none;border-top:0;border-bottom:0;border-left:0}
+.stat:last-child{border-right:0;margin-right:0}
+button.stat{cursor:pointer}
+button.stat:hover .k{color:var(--gold)}
+.stat .k{font-size:12px;letter-spacing:.1em;color:var(--sub);display:block}
+.stat .v{font-size:30px;line-height:1.25;font-weight:600;letter-spacing:-.03em;display:block;margin-top:4px;white-space:nowrap}
+.stat .v small{font-size:15px;font-weight:400;color:var(--sub);margin-left:4px;letter-spacing:0}
+.stat .d{font-size:13px;color:var(--sub);display:block}
+.stat.gold .v{color:var(--gold)}
+
+/* 도구 줄 */
+.bar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:26px 0 0;flex-wrap:wrap}
+.tabs{display:flex;border:1px solid var(--line2)}
+.tab{min-height:42px;padding:0 15px;background:none;border:0;border-right:1px solid var(--line2);cursor:pointer;color:var(--sub);white-space:nowrap}
+.tab:last-child{border-right:0}
+.tab[aria-selected=true]{background:var(--tx);color:var(--bg)}
+.tab .num{font-size:12px;margin-left:6px;opacity:.75}
+.filters{display:flex;gap:10px;flex-wrap:wrap}
+.field{min-height:42px;background:var(--s1);border:1px solid var(--line2);border-radius:0;padding:0 12px}
+input.field{width:210px}
+select.field{padding-right:8px}
+
+/* 목록 */
+table{width:100%;border-collapse:collapse;margin-top:14px;table-layout:fixed}
+th{font-size:12px;font-weight:500;letter-spacing:.08em;color:var(--sub);text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:13px 12px 13px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+th.r,td.r{text-align:right}
+col.c0{width:44px} col.c2{width:190px} col.c3{width:150px} col.c4{width:170px}
+tr.row{cursor:pointer}
+tr.row:hover td{background:var(--s1)}
+tr.row.on td{background:var(--s2)}
+.ck{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-13px 0}
+.ck input{width:18px;height:18px;accent-color:var(--gold);cursor:pointer}
+.ck input:disabled{cursor:not-allowed}
+.t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m{font-size:12.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.tag{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;border:1px solid var(--line2);padding:1px 5px;margin-right:8px;color:var(--tx)}
+.chip{font-size:11.5px;border:1px solid var(--gold);color:var(--gold);padding:0 6px;margin-left:8px;white-space:nowrap}
+.chip.live{border-color:var(--ok);color:var(--ok)}
+.chip.done{background:var(--gold);color:#000;font-weight:600}
+.adv{font-size:12.5px;margin-top:5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adv::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border:1px solid var(--dim)}
+.adv.c{color:var(--gold)} .adv.c::before{background:var(--gold);border-color:var(--gold)}
+.adv small{font-size:12px;color:var(--sub);margin-left:8px}
+.drawer .adv,.pv .adv{white-space:normal;margin-top:0}
+.szbar{height:5px;background:var(--s3);margin-top:7px;position:relative;overflow:hidden}
+.szbar i{position:absolute;inset:0 auto 0 0;background:var(--dim)}
+.szbar i.h{background:repeating-linear-gradient(-55deg,var(--gold) 0 2px,transparent 2px 5px)}
+.lv{display:inline-block;width:8px;height:8px;margin-right:7px;background:var(--dim)}
+.lv.mid{background:var(--gold)} .lv.heavy{background:var(--hot)} .lv.light{background:transparent;border:1px solid var(--dim)}
+.muted{color:var(--sub)} .gold{color:var(--gold)}
+.more{display:flex;justify-content:center;padding:22px 0}
+.empty{padding:56px 0;color:var(--sub);text-align:center;border-bottom:1px solid var(--line)}
+
+/* 선택 줄 */
+.act{position:fixed;left:0;right:0;bottom:0;background:var(--s2);border-top:1px solid var(--gold);transform:translateY(110%);transition:transform .18s;z-index:20}
+.act.show{transform:none}
+.act-in{max-width:1240px;margin:0 auto;padding:14px 28px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+
+/* 옆 서랍 · 창 */
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:30;display:flex}
+#layer .shade{z-index:40}
+.drawer{margin-left:auto;width:min(480px,100%);height:100%;background:var(--s1);border-left:1px solid var(--line2);overflow:auto;padding:26px 26px 40px}
+.modal{margin:auto;width:min(880px,calc(100% - 32px));max-height:calc(100% - 48px);background:var(--s1);border:1px solid var(--line2);display:flex;flex-direction:column}
+.modal.narrow{width:min(520px,calc(100% - 32px))}
+.mh{padding:22px 26px 14px;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.mh h2,.drawer h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
+.mb{padding:0 26px 8px;overflow:auto}
+.mf{padding:16px 26px 22px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line)}
+.x{background:none;border:0;font-size:22px;line-height:1;cursor:pointer;color:var(--sub);width:44px;height:44px;margin:-10px -12px 0 0;flex:none}
+.x:hover{color:var(--tx)}
+.kv{display:grid;grid-template-columns:118px 1fr;gap:8px 14px;font-size:14px;margin:18px 0}
+.kv dt{color:var(--sub)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.path{font-family:var(--mono);font-size:12px;color:var(--sub)}
+.sec{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}
+.sec h3{margin:0 0 10px;font-size:12px;letter-spacing:.1em;color:var(--sub);font-weight:500}
+.comp{display:flex;height:22px;border:1px solid var(--line2)}
+.comp i{display:block;background:var(--s3)} .comp i.h{background:repeating-linear-gradient(-55deg,var(--gold) 0 3px,transparent 3px 7px)} .comp i.a{background:var(--tx)}
+.note{font-size:14px;color:var(--sub);margin:10px 0 0}
+.note b{color:var(--tx);font-weight:500}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bk{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 16px}
+.mode{border:1px solid var(--line2);padding:14px 16px;cursor:pointer;display:block}
+.mode input{position:absolute;opacity:0}
+.mode b{display:block;font-weight:600}
+.mode span{font-size:13.5px;color:var(--sub);display:block;margin-top:3px}
+.mode.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.mode:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.pv td,.pv th{padding-top:9px;padding-bottom:9px;font-size:14px}
+.pv .why{font-size:13px;color:var(--sub);white-space:normal}
+.prog{height:6px;background:var(--s3);margin:18px 0 8px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--gold);width:0;transition:width .25s}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);margin:6px 0 16px}
+.sum>div{padding:14px 16px;border-right:1px solid var(--line)}
+.sum>div:last-child{border-right:0}
+.sum .k{font-size:12px;color:var(--sub);letter-spacing:.06em}
+.sum .v{font-size:22px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+ol.next{margin:8px 0 14px;padding-left:20px;color:var(--sub);font-size:14px}
+ol.next li{margin:4px 0}
+ol.next b{color:var(--tx);font-weight:500}
+
+/* 설명 */
+.faq{margin-top:64px;border-top:1px solid var(--line2);padding-top:26px;display:grid;grid-template-columns:220px 1fr;gap:24px}
+.faq h2{margin:0;font-size:12px;letter-spacing:.14em;color:var(--sub);font-weight:500}
+details{border-bottom:1px solid var(--line);padding:14px 0}
+details:first-child{padding-top:0}
+summary{cursor:pointer;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--sub);font-family:var(--mono)}
+details[open] summary::after{content:"−"}
+details p{color:var(--sub);margin:10px 0 0;max-width:68ch}
+.foot{margin-top:34px;font-size:12.5px;color:var(--dim)}
+.toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--tx);color:var(--bg);padding:11px 18px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:calc(100% - 32px)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:860px){
+  .wrap{padding:0 16px 150px}
+  .act-in{padding:12px 16px}
+  .brand h1{font-size:24px}
+  .stats{grid-template-columns:1fr 1fr}
+  .stat{border-right:0;margin-right:0;padding:16px 12px 16px 0}
+  .stat:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .stat .v{font-size:24px}
+  .tabs{width:100%;overflow-x:auto}
+  .filters{width:100%}
+  input.field{flex:1;width:auto;min-width:0}
+  table,tbody,tr,td{display:block;width:100%}
+  thead,colgroup{display:none}
+  tr.row{display:grid;grid-template-columns:44px 1fr auto;grid-template-areas:"c t t" "c s e" "c k k";border-bottom:1px solid var(--line);padding:10px 0;column-gap:8px}
+  td{border:0;padding:0}
+  td.c-ck{grid-area:c} td.c-t{grid-area:t;min-width:0} td.c-s{grid-area:s;text-align:left} td.c-e{grid-area:e;text-align:right} td.c-k{grid-area:k;text-align:left}
+  td.c-s,td.c-e,td.c-k{font-size:13px;margin-top:4px}
+  .ck{margin:0}
+  .szbar{display:none}
+  .pl-bubble{position:static;width:100%;border-width:0 0 1px;padding:10px 12px}
+  .pl-bubble::after{display:none}
+  .modes{grid-template-columns:1fr}
+  .sum{grid-template-columns:1fr}
+  .sum>div{border-right:0;border-bottom:1px solid var(--line)}
+  .faq{grid-template-columns:1fr;gap:12px}
+  .mh,.mb,.mf{padding-left:18px;padding-right:18px}
+  .pv thead{display:none}
+  .pv tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}
+  .pv td{display:block;text-align:left!important;padding:1px 0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <b>TOKEN PLUMBER</b>
+      <h1>어느 대화가 막혔는지 찾고, 안 읽는 기록은 비웁니다</h1>
+    </div>
+    <div class="top-r">
+      <span class="scaninfo" id="scaninfo" aria-live="polite"></span>
+      <button class="btn" id="rescan">다시 스캔</button>
+      <button class="btn quiet" id="quit">프로그램 끄기</button>
+      <span class="theme" role="group" aria-label="화면 바탕색">
+        <button type="button" data-t="dark" aria-pressed="false">검정</button>
+        <button type="button" data-t="light" aria-pressed="false">흰색</button>
+      </span>
+    </div>
+  </header>
+
+  <div class="banner err" id="offline" hidden><span>프로그램과 연결이 끊겼습니다. 꺼져 있다면 실행 파일을 다시 켠 뒤 이 탭을 새로 고쳐 주세요.</span></div>
+  <div class="banner" id="demo" hidden><span>둘러보기 화면입니다. 여기 보이는 대화는 전부 지어낸 것이고, 실제 대화 기록은 건드리지 않습니다.</span></div>
+
+  <section class="pipe-box" aria-label="대화별 배관 상태">
+    <div class="pipe-cap">
+      <span id="scenecap">최근에 쓴 대화의 배관 상태</span>
+      <span class="legend"><span><i class="l-ok"></i>잘 흐름</span><span><i class="l-mid"></i>찌꺼기 낌</span><span><i class="l-hv"></i>막힘 · 다시 열면 10만 토큰 이상</span></span>
+    </div>
+    <div class="scene" id="scene">
+      <button class="pl-bubble" id="bubble" type="button" hidden></button>
+      <div class="pl-hud" id="plhud" role="status" hidden></div>
+      <svg id="scenesvg" role="group" aria-label="배관 하나가 대화 하나입니다. 배관을 고르면 그 대화를 자세히 봅니다."></svg>
+    </div>
+    <p class="scene-foot" id="diskline"></p>
+    <p class="walk-hint" id="walkhint">배관공을 누르면 램프를 켜고 배관 위를 돌아다니며 새는 방울을 줍습니다 · 방향키를 누르면 60초 한 판 · <kbd>←</kbd><kbd>→</kbd> 걷기 · <kbd>↑</kbd>/<kbd>Space</kbd> 점프 · <kbd>↓</kbd> 배관 아래로 · <kbd>Enter</kbd> 비추는 대화 열기 · <kbd>Esc</kbd> 제자리로</p>
+  </section>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="bar">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="filters">
+      <input class="field" id="q" type="search" placeholder="제목·폴더 검색" aria-label="제목이나 폴더로 검색">
+      <select class="field" id="only" aria-label="보기">
+        <option value="all">전부 보기</option>
+        <option value="est">비울 게 있는 대화</option>
+        <option value="heavy">열면 무거운 대화</option>
+        <option value="rec">컴팩트 추천</option>
+        <option value="bak">백업이 있는 대화</option>
+      </select>
+      <select class="field" id="sort" aria-label="정렬">
+        <option value="gain">토큰 절약에 유리한 순</option>
+        <option value="est">비울 수 있는 순</option>
+        <option value="size">용량 큰 순</option>
+        <option value="tok">읽는 양 많은 순</option>
+        <option value="recent">최근 사용 순</option>
+      </select>
+    </div>
+  </div>
+
+  <table id="tbl">
+    <colgroup><col class="c0"><col><col class="c2"><col class="c3"><col class="c4"></colgroup>
+    <thead><tr>
+      <th><label class="ck"><input type="checkbox" id="all" aria-label="보이는 대화 모두 고르기"></label></th>
+      <th>대화</th>
+      <th class="r">디스크</th>
+      <th class="r">비울 수 있음</th>
+      <th class="r">다시 열면 AI가 읽는 양</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" hidden></div>
+  <div class="more" id="more" hidden><button class="btn" id="morebtn">더 보기</button></div>
+
+  <section class="faq">
+    <h2>자주 묻는 것</h2>
+    <div>
+      <details><summary>정리하면 토큰(사용량)이 줄어드나요?</summary>
+        <p>기본인 <b>안전 정리</b>는 디스크만 비웁니다. AI 도구는 대화가 길어지면 스스로 요약하고 그 뒤로는 요약 이후만 다시 읽기 때문에, 그 앞부분은 디스크에 남아 있을 뿐 토큰과는 상관이 없습니다. <b>깊은 정리</b>는 AI가 다시 읽는 구간의 오래된 도구 결과까지 줄여서, 닫아 둔 대화를 나중에 다시 열 때 읽는 양이 줄어듭니다. 지금 열려 있는 대화에는 어느 쪽도 영향을 주지 않습니다. 토큰을 크게 아끼는 길은 일이 바뀔 때 새 대화를 여는 것입니다.</p></details>
+      <details><summary>컴팩트(요약)는 언제 하는 게 이득인가요?</summary>
+        <p>요약하려면 그 대화를 처음부터 한 번 다 읽어야 해서, 요약하는 순간에는 오히려 토큰이 듭니다. 그 뒤로 그 대화를 여러 번 더 쓸 때 매번 읽는 양이 줄어서 이득이 됩니다. 그래서 <b>요즘 자주 쓰는 무거운 창</b>에는 컴팩트를 권하고, <b>한동안 쓰지 않은 창</b>은 그대로 보관하기를 권합니다. 목록의 "토큰 절약에 유리한 순"이 이 기준으로 줄을 세웁니다. 이 프로그램은 요약문을 직접 쓰지 않고 Claude Code를 화면 없이 열어 /compact 를 대신 보냅니다. 대신 해 줄 수 있는 것은 Claude Code 대화뿐이고, 다른 도구는 그 창에서 직접 해야 합니다.</p></details>
+      <details><summary>무엇을 줄이고, 무엇은 건드리지 않나요?</summary>
+        <p>줄이는 것은 도구가 내놓은 긴 결과(명령 실행 로그, 파일 읽은 내용, 스크린샷)와 Codex의 지나간 요약본뿐입니다. 긴 결과는 앞부분 800자를 남기고 줄입니다. 내가 쓴 글, AI의 답변과 생각, 되감기 기록, 대화 순서는 건드리지 않습니다. 파일 맨 끝의 최근 줄도 항상 그대로 둡니다.</p></details>
+      <details><summary>되돌릴 수 있나요?</summary>
+        <p>네. 정리하기 전에 원본을 통째로 압축해 백업 보관함에 둡니다. 되돌리면 원본이 그대로 돌아오고, 정리한 뒤에 이어 한 대화는 뒤에 붙여 둡니다. 디스크가 실제로 다 비워지는 것은 백업을 지운 뒤입니다. 정리한 대화를 한 번 열어 보고 문제가 없을 때 지우세요.</p></details>
+      <details><summary>왜 어떤 대화는 건너뛰나요?</summary>
+        <p>쓰이고 있는 대화는 손대지 않습니다. 최근 3분 안에 기록됐거나, 다른 프로그램이 파일을 열어 두고 있거나, 정리하는 사이에 내용이 바뀌면 그 대화는 그대로 두고 넘어갑니다. 그 창을 닫고 몇 분 뒤에 다시 하면 됩니다.</p></details>
+    </div>
+  </section>
+  <p class="foot" id="foot"></p>
+</div>
+
+<div class="act" id="act"><div class="act-in">
+  <div><b id="selcount"></b> <span class="muted" id="selsum"></span></div>
+  <div class="btns" style="margin:0"><button class="btn quiet" id="clear">선택 풀기</button><button class="btn" id="go">디스크 정리 미리 보기</button><button class="btn pri" id="cgo">컴팩트 진행</button></div>
+</div></div>
+<div id="layer"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+'use strict';
+{ const th = new URLSearchParams(location.search).get('theme'); if (th === 'dark' || th === 'light') document.documentElement.dataset.theme = th; }
+const TOKEN = document.querySelector('meta[name=plumber-token]').content;
+const NAMES = {claude:'Claude Code', codex:'Codex', antigravity:'Antigravity'};
+const TAGS = {claude:'CLAUDE', codex:'CODEX', antigravity:'ANTIGRAVITY'};
+const LEVEL = {light:'가벼움', mid:'보통', heavy:'무거움', unknown:''};
+const S = {data:null, platform:'all', q:'', only:'all', sort:'gain', shown:80, sel:new Set(), open:null, offline:false, quit:false};
+const $ = id => document.getElementById(id);
+
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  for (const k in (attrs||{})) {
+    const v = attrs[k];
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style') el.style.cssText = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+function put(el, ...kids){ el.replaceChildren(...kids.flat(3).filter(k => k != null && k !== false)); return el; }
+function size(n){
+  n = Number(n)||0;
+  if (n >= 1073741824) return (n/1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB';
+  if (n >= 1048576) return (n/1048576).toFixed(n >= 104857600 ? 0 : 1) + ' MB';
+  if (n >= 1024) return Math.round(n/1024) + ' KB';
+  return n + ' B';
+}
+const int = n => (Number(n)||0).toLocaleString('ko-KR');
+function folder(p){ if(!p) return ''; const a = p.split(/[\\/]/).filter(Boolean); return a.slice(-2).join(' / '); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('show'), 3600); }
+
+async function api(path, body){
+  const opt = {method: body===undefined ? 'GET' : 'POST', headers:{'X-Plumber-Token':TOKEN}, cache:'no-store'};
+  if (body !== undefined){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
+  let res;
+  try { res = await fetch(path, opt); }
+  catch(e){ setOffline(true); throw e; }
+  setOffline(res.status === 403);
+  const out = await res.json().catch(()=>({ok:false,msg:'응답을 읽지 못했습니다'}));
+  if (!res.ok && out.ok === undefined) out.ok = false;
+  return out;
+}
+function setOffline(v){ if (S.quit) return; S.offline=v; $('offline').hidden=!v; }
+
+async function job(path, body, onTick){
+  const start = await api(path, body);
+  if (!start.ok) return {ok:false, msg:start.msg||'시작하지 못했습니다'};
+  for(;;){
+    await new Promise(r=>setTimeout(r, 250));
+    const j = await api('/api/job?id='+start.job);
+    if (j.state === undefined) return {ok:false, msg:j.msg||'작업을 찾지 못했습니다'};
+    if (onTick) onTick(j);
+    if (j.state !== 'running') return j.result || {ok:false, msg:'결과가 없습니다'};
+  }
+}
+
+/* ── 불러오기 ── */
+let polling = false;
+async function load(){
+  let d;
+  try { d = await api('/api/state'); } catch(e){ return; }
+  if (!d || !d.sessions) return;
+  S.data = d;
+  for (const k of [...S.sel]) if (!d.sessions.some(s=>s.key===k)) S.sel.delete(k);
+  render();
+  if (d.progress.running && !polling) pollScan();
+}
+async function pollScan(){
+  polling = true;
+  let n = 0;
+  for(;;){
+    await new Promise(r=>setTimeout(r, 900));
+    let p; try { p = await api('/api/ping'); } catch(e){ break; }
+    if (!p.progress) break;
+    if (S.data) { S.data.progress = p.progress; renderScanInfo(); }
+    if (!p.progress.running) break;
+    if (++n % 4 === 0) await load();
+  }
+  polling = false;
+  await load();
+}
+setInterval(()=>{ if(!document.hidden && !polling && !S.quit) api('/api/ping').catch(()=>{}); }, 20000);
+
+/* ── 컴팩트(요약)가 이득인 대화 가리기 ──
+   요약은 그 대화를 한 번 다 읽어야 해서 하는 순간에는 토큰이 든다. 그 뒤로 여러 번 더 쓸 대화라야 이득이다.
+   그래서 '무겁고(10만 토큰 이상) 요즘 쓰는 창'에는 컴팩트를, '무겁지만 한동안 안 쓴 창'에는 보관을 권한다. */
+const DAY = 86400, COMPACT_MIN = 20000;
+function dayStr(ts){ const d = new Date(ts*1000); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function usedDays(s){      // 최근 7일 중 이 대화를 실제로 쓴 날 수
+  // 파일 수정 시각은 앱이 목록을 정리하면서도 바뀌므로 믿지 않는다. 대화 줄마다 적힌 시각(activeDays)으로 센다.
+  const now = Date.now()/1000, days = s.activeDays || [];
+  if (days.length){ const cut = dayStr(now - 6*DAY); return days.filter(d => d >= cut).length; }
+  return now - s.mtime < 7*DAY ? 1 : 0;
+}
+function advise(s){
+  if (!s.analyzed || s.level !== 'heavy') return null;
+  if (s.platform === 'claude' && !s.canCompact) return null;      // 열리지 않는 사본 등: 권할 것이 없다
+  const n = usedDays(s);
+  if (!n){
+    const last = (s.activeDays||[]).slice(-1)[0], m = last && /^\d{4}-(\d\d)-(\d\d)$/.exec(last);   // 파일 날짜는 최근이어도 실제로 쓴 날은 오래됐을 수 있다
+    return {kind:'keep', n:0, score:0, sub: m ? `마지막으로 쓴 날 ${+m[1]}월 ${+m[2]}일` : '', text:'오래된 창 · 지금 컴팩트하면 그 과정에서 토큰만 씁니다 · 그대로 보관 추천'};
+  }
+  if (n === 1) return {kind:'once', n, score:0, text:'최근 7일 중 하루만 쓴 창 · 계속 쓸 창이면 컴팩트, 끝난 일이면 그대로 보관'};
+  return {kind:'compact', n, score:s.activeTokens*n, sub:`최근 7일 중 ${n}일 사용`,
+    text: s.platform === 'claude' ? '자주 쓰는 창에서 토큰이 새고 있어요 · 컴팩트(/compact)로 압축 추천' : '자주 쓰는 창에서 토큰이 새고 있어요 · 그 창에서 직접 컴팩트(/compact) 추천'};
+}
+function compactBlock(s){   // 지금 이 프로그램이 대신 요약할 수 없는 까닭 (할 수 있으면 '')
+  return !s.analyzed ? '아직 읽는 중입니다.'
+    : s.isLive ? '방금 전까지 쓰이던 대화입니다. 그 창을 닫고 몇 분 뒤에 다시 해 주세요.'
+    : !s.canCompact ? (s.compactWhy || '이 대화는 대신 요약할 수 없습니다.')
+    : (s.activeTokens == null || s.activeTokens < COMPACT_MIN) ? '이미 가벼운 대화라 요약할 필요가 없습니다.' : '';
+}
+function compactedChip(s){   // 이 프로그램으로 컴팩트한 대화라는 표시 (앱의 그 창은 다시 열어야 "압축된 세션"이 보인다)
+  const b = (s.backups||[]).slice().reverse().find(x => /^요약\(/.test(x.mode||'')); if (!b) return null;
+  const m = /^\d{4}-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(b.at||'');
+  return h('span',{class:'chip done',title:'이 프로그램이 Claude Code에게 요약(/compact)을 시킨 대화입니다. 백업을 지우면 이 표시도 사라집니다.',text:'컴팩트함'+(m ? ` · ${+m[1]}/${+m[2]} ${m[3]}` : '')});
+}
+function advNode(s, a){ return a ? h('div',{class:'adv'+(a.kind==='compact'?' c':''),title:a.text+(a.sub?' · '+a.sub:'')}, a.text, a.sub ? h('small',{text:a.sub}) : null) : null; }
+
+/* ── 그리기 ── */
+function visible(){
+  const d = S.data; if(!d) return [];
+  const q = S.q.trim().toLowerCase();
+  const adv = new Map(), A = s => { if(!adv.has(s.key)) adv.set(s.key, advise(s)); return adv.get(s.key); };
+  let list = d.sessions.filter(s =>
+    (S.platform==='all' || s.platform===S.platform) &&
+    (!q || (s.title+' '+s.project+' '+s.sessionId).toLowerCase().includes(q)) &&
+    (S.only==='all' || (S.only==='est' && s.estSafe > 102400) || (S.only==='heavy' && s.level==='heavy') || (S.only==='bak' && s.backups.length)
+      || (S.only==='rec' && (A(s)||{}).kind==='compact')));
+  if (S.sort === 'gain'){   // 컴팩트가 이득인 창을 위로(읽는 양 × 쓴 날 수) → 하루만 쓴 무거운 창 → 나머지는 읽는 양 순
+    const rank = s => { const a = A(s); return a && a.kind==='compact' ? [2, a.score] : [a && a.kind==='once' ? 1 : 0, s.activeTokens||0]; };
+    list.sort((a,b)=>{ const x = rank(a), y = rank(b); return y[0]-x[0] || y[1]-x[1] || b.mtime-a.mtime; });
+    return list;
+  }
+  const key = {est:s=>s.estSafe, size:s=>s.size, tok:s=>s.activeTokens||0, recent:s=>s.mtime}[S.sort];
+  list.sort((a,b)=> key(b)-key(a) || b.size-a.size);
+  return list;
+}
+function render(){ renderScanInfo(); renderScene(); renderStats(); renderTabs(); renderRows(); renderAct(); renderDrawer(); }
+
+function renderScanInfo(){
+  const p = S.data.progress, el = $('scaninfo');
+  $('demo').hidden = !S.data.demo;
+  if (p.running){
+    const pct = p.bytesTotal ? Math.min(100, Math.round(p.bytesDone/p.bytesTotal*100)) : 0;
+    el.textContent = p.total ? `기록 읽는 중 ${pct}% · ${int(p.done)} / ${int(p.total)}개` : '대화 기록 찾는 중';
+  } else el.textContent = p.finishedAt ? `${+p.finishedAt.slice(5,7)}월 ${+p.finishedAt.slice(8,10)}일 ${p.finishedAt.slice(11,16)} 스캔` : '';
+  $('rescan').disabled = p.running;
+  $('foot').textContent = `Token Plumber ${S.data.version} · 이 PC 안에서만 동작하며 대화 내용을 어디로도 보내지 않습니다.`;
+}
+/* ── 배관실: 배관 하나가 대화 하나. 다시 열 때 읽을 것이 많은 대화일수록 찌꺼기가 낀다 ── */
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids){
+  const el = document.createElementNS(SVGNS, tag);
+  for (const k in (attrs||{})) {
+    const v = attrs[k];
+    if (v === false || v == null) continue;
+    if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid) el.append(kid);
+  return el;
+}
+function rnd(seed){ let x = (seed>>>0) || 1; return ()=>{ x ^= x<<13; x >>>= 0; x ^= x>>>17; x ^= x<<5; x >>>= 0; return x/4294967296; }; }
+function mixed(n, seed){ const r = rnd(seed), a = [...Array(n).keys()]; for(let i=n-1;i>0;i--){ const j = Math.floor(r()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
+function hashOf(str){ let v = 2166136261; for (let i=0;i<str.length;i++){ v ^= str.charCodeAt(i); v = Math.imul(v, 16777619); } return v>>>0; }
+function elbow(pts, rad){
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i=1;i<pts.length-1;i++){
+    const [px,py] = pts[i-1], [x,y] = pts[i], [nx,ny] = pts[i+1];
+    const l1 = Math.hypot(x-px,y-py) || 1, l2 = Math.hypot(nx-x,ny-y) || 1, r = Math.min(rad, l1/2, l2/2);
+    d += ` L${(x-(x-px)/l1*r).toFixed(1)},${(y-(y-py)/l1*r).toFixed(1)} Q${x},${y} ${(x+(nx-x)/l2*r).toFixed(1)},${(y+(ny-y)/l2*r).toFixed(1)}`;
+  }
+  const e = pts[pts.length-1];
+  return d + ` L${e[0]},${e[1]}`;
+}
+const SC = {sig:'', items:[], target:-1, hold:false, cur:null, raf:0, geo:null};
+const STN = {heavy:'꽉 막혔어요', mid:'찌꺼기가 끼고 있어요', light:'잘 흐릅니다', unknown:'속이 안 보여요'};
+function pipeState(s){ return s.activeTokens == null ? (s.platform==='antigravity' ? 'unknown' : 'light') : s.level==='heavy' ? 'heavy' : s.level==='mid' ? 'mid' : 'light'; }
+function tokShort(n){ return n >= 100000 ? Math.round(n/10000)+'만' : n >= 10000 ? (n/10000).toFixed(1)+'만' : int(n); }
+function openKey(key){ S.open = key; renderRows(); renderDrawer(); }
+
+function plumberFigure(){
+  const skin='#f1c9a5', gold='#f39c12', gold2='#c47a06', shirt='#f2f2f2', boot='#5c5c5c', ink='#2a1a0e', edge='rgba(0,0,0,.28)';
+  const eye = (cx,cy,r,dx) => sv('g',{class:'pl-blink'}, sv('circle',{cx,cy,r,fill:'#fff'}), sv('circle',{cx:cx-dx,cy:cy+1,r:r*.52,fill:ink}), sv('circle',{cx:cx-dx-r*.2,cy:cy-r*.16,r:r*.17,fill:'#fff'}));
+  // 다리는 따로 묶어 둔다 — 걸을 때 엉덩이(57,158 / 83,158)를 축으로 흔든다
+  const legA = sv('g',null, sv('rect',{x:49,y:158,width:16,height:24,fill:gold2}), sv('path',{d:'M40,190 q0,-11 12,-11 h12 q3,0 3,4 v7 z',fill:boot}));
+  const legB = sv('g',null, sv('rect',{x:75,y:158,width:16,height:24,fill:gold2}), sv('path',{d:'M68,190 q0,-11 12,-11 h12 q3,0 3,4 v7 z',fill:boot}));
+  const body = sv('g',null,
+    sv('line',{x1:121,y1:112,x2:121,y2:176,stroke:'#b98a4b','stroke-width':5,'stroke-linecap':'round'}),
+    sv('path',{d:'M107,190 q0,-16 14,-16 q14,0 14,16 z',fill:'#ff6a3d'}),
+    legA, legB,
+    sv('rect',{x:36,y:104,width:68,height:40,rx:16,fill:shirt,stroke:edge}),
+    sv('path',{d:'M38,132 q0,-6 6,-6 h52 q6,0 6,6 v22 q0,12 -12,12 h-40 q-12,0 -12,-12 z',fill:gold}),
+    sv('rect',{x:54,y:112,width:32,height:22,rx:4,fill:gold}),
+    sv('path',{d:'M56,113 L46,104 M84,113 L94,104',stroke:gold2,'stroke-width':6,'stroke-linecap':'round'}),
+    sv('rect',{x:61,y:138,width:18,height:13,rx:3,fill:'none',stroke:gold2,'stroke-width':2.5}),
+    sv('circle',{cx:57,cy:116,r:2.2,fill:'#fff6cf'}), sv('circle',{cx:83,cy:116,r:2.2,fill:'#fff6cf'}),
+    sv('path',{d:'M98,120 Q112,124 119,138',stroke:shirt,'stroke-width':12,fill:'none','stroke-linecap':'round'}),
+    sv('circle',{cx:120,cy:139,r:8,fill:skin}),
+    sv('path',{d:'M44,122 Q26,122 21,108',stroke:shirt,'stroke-width':12,fill:'none','stroke-linecap':'round'}));
+  const head = sv('g',null,
+    sv('circle',{cx:111,cy:72,r:7,fill:skin}),
+    sv('ellipse',{cx:70,cy:66,rx:44,ry:40,fill:skin}),
+    sv('circle',{cx:98,cy:87,r:7,fill:'#ff6a3d',opacity:.22}),
+    eye(90,70,10,3),
+    sv('path',{d:'M82,55 q8,-5 15,0',stroke:ink,'stroke-width':2.6,fill:'none','stroke-linecap':'round'}),
+    sv('path',{d:'M66,93 q8,7 16,0',stroke:'#7a3b1d','stroke-width':2.6,fill:'none','stroke-linecap':'round'}),
+    sv('ellipse',{cx:79,cy:96.5,rx:4,ry:3,fill:'#f08a8a'}),
+    // 노란 안전모 — 둥근 머리 + 가운데 볼록한 줄 + 앞(왼쪽)이 긴 챙. 헤드램프는 안전모 앞에 붙어 있다
+    sv('path',{d:'M24,47 Q22,2 70,1 Q118,2 116,47 Z',fill:'#ffd21f',stroke:'#c99700','stroke-width':2}),
+    sv('path',{d:'M62,3 Q70,1 78,3 L80,45 L60,45 Z',fill:'#f2bd00'}),
+    sv('path',{d:'M36,30 Q42,12 60,8',stroke:'#fff3b0','stroke-width':4,fill:'none','stroke-linecap':'round',opacity:.85}),
+    sv('path',{d:'M4,52 Q4,43 14,43 H118 Q126,43 126,49 Q126,53 120,53 H8 Q4,53 4,52 Z',fill:'#f5c400',stroke:'#c99700','stroke-width':2}),
+    sv('rect',{x:42,y:24,width:32,height:24,rx:7,fill:'#777',stroke:'#3a3a3a','stroke-width':2}),
+    sv('circle',{class:'pl-glow',cx:58,cy:36,r:14,fill:gold}),
+    sv('circle',{class:'pl-lens',cx:58,cy:36,r:8,fill:'#fff6cf'}));
+  const mag = sv('g',{class:'pl-mag'},
+    sv('line',{x1:34,y1:90,x2:19,y2:107,stroke:'#8a5a12','stroke-width':7,'stroke-linecap':'round'}),
+    sv('circle',{cx:20,cy:106,r:8,fill:skin}),
+    sv('circle',{cx:50,cy:72,r:24,fill:'#dff4fb'}),
+    eye(50,72,17,5),
+    sv('circle',{cx:50,cy:72,r:24,fill:'none',stroke:'#d9d9d9','stroke-width':5}),
+    sv('path',{d:'M33,60 q5,-9 15,-11',stroke:'#fff','stroke-width':2.5,fill:'none','stroke-linecap':'round',opacity:.85}));
+  const flip = sv('g',null, sv('g',{class:'pl-bob'}, body, head, mag));   // 기본은 왼쪽(배관 쪽)을 본다. 오른쪽으로 걸으면 좌우를 뒤집는다
+  return {g: flip, flip, head, legA, legB};
+}
+
+function inspectWindow(defs, idx, cx, cy, ww, th, st, s){
+  const tok = s.activeTokens || 0;
+  const hgt = th + (st==='heavy' ? 14 : st==='mid' ? 9 : 6), x0 = cx-ww/2, y0 = cy-hgt/2, id = 'wc'+idx, R = rnd(hashOf(s.key));
+  defs.append(sv('clipPath',{id}, sv('rect',{x:x0,y:y0,width:ww,height:hgt,rx:hgt/2})));
+  const inner = sv('g',{'clip-path':`url(#${id})`});
+  if (st==='light' || st==='mid') inner.append(sv('line',{class:'flow',x1:x0-22,y1:cy-(st==='mid'?hgt*.2:0),x2:x0+ww+22,y2:cy-(st==='mid'?hgt*.2:0),'stroke-width':st==='mid'?3:4,style:`--d:${st==='mid'?3.4:1.1}s`}));
+  const fh = st==='heavy' ? .7+.3*Math.min(1,(tok-100000)/130000) : st==='mid' ? .3+.25*Math.min(1,(tok-40000)/60000) : st==='light' ? .2*Math.min(1,tok/40000) : 0;
+  if (fh > .06){
+    const yt = y0+hgt*(1-fh), k = Math.max(4, Math.round(ww/11));
+    inner.append(sv('rect',{x:x0,y:yt,width:ww,height:hgt*fh+1,fill:'var(--sludge)'}));
+    for (let j=0;j<k;j++) inner.append(sv('circle',{cx:x0+ww*(j+.5)/k,cy:yt+1,r:hgt*(.1+.13*R()),fill:'var(--sludge)'}));
+    for (let j=0;j<Math.round(2+fh*5);j++) inner.append(sv('circle',{cx:x0+ww*(.08+.84*R()),cy:yt+(y0+hgt-yt)*(.3+.6*R()),r:1.1+1.7*R(),fill:'var(--sludge2)'}));
+  }
+  const rim = st==='heavy' ? 'var(--hot)' : st==='mid' ? 'var(--gold)' : 'var(--pipe-hi)';
+  const g = sv('g',null,
+    sv('rect',{x:x0,y:y0,width:ww,height:hgt,rx:hgt/2,fill: st==='unknown' ? 'var(--pipe)' : 'var(--glass)'}), inner,
+    sv('rect',{x:x0,y:y0,width:ww,height:hgt,rx:hgt/2,fill:'none',stroke:rim,'stroke-width':1.5}),
+    sv('rect',{x:x0-3,y:y0-2,width:5,height:hgt+4,rx:1.5,fill:'var(--pipe-hi)'}), sv('rect',{x:x0+ww-2,y:y0-2,width:5,height:hgt+4,rx:1.5,fill:'var(--pipe-hi)'}));
+  if (st==='unknown') g.append(sv('text',{class:'lb',x:cx,y:cy+4,'text-anchor':'middle',text:'?'}));
+  if (st==='heavy') g.append(sv('ellipse',{class:'drip',cx:cx-ww*.2,cy:y0+hgt+3,rx:2,ry:3.2}), sv('ellipse',{class:'drip',cx:cx+ww*.26,cy:y0+hgt+3,rx:1.7,ry:2.8,style:'animation-delay:1.1s'}));
+  if (st==='heavy' || st==='mid') g.append(sv('text',{class:'tg',x:cx,y:cy+3.8,text:tokShort(tok)}));
+  return g;
+}
+
+function renderScene(){
+  const d = S.data, box = $('scene'), svg = $('scenesvg'), t = d.totals;
+  $('diskline').textContent = '디스크 · ' + ['claude','codex','antigravity'].map(p => `${t[p].name} ${t[p].found ? size(t[p].bytes) : '없음'}`).join(' · ');
+  const W = Math.max(300, Math.round(box.clientWidth)), narrow = W < 700, N = narrow ? 5 : W < 1000 ? 6 : 8;
+  const list = d.sessions.filter(s => s.analyzed && (S.platform==='all' || s.platform===S.platform)).sort((a,b)=>b.mtime-a.mtime).slice(0,N);
+  $('scenecap').textContent = list.length ? `최근에 쓴 대화 ${list.length}개의 배관 상태 · 배관을 누르면 자세히 봅니다` : '최근에 쓴 대화의 배관 상태';
+  const sig = [W, S.platform, d.progress.running && !list.length, ...list.map(s=>s.key+':'+s.activeTokens+':'+s.level+':'+s.title)].join('|');
+  if (sig === SC.sig) return;
+  SC.sig = sig;
+  const H = narrow ? 300 : 400, RZ = narrow ? 118 : 232, PW = W-RZ, th = narrow ? 9 : 13, top = narrow ? 22 : 30, floorY = H-13.5;
+  const n = list.length || N, r = (H-top-44)/(n-.5), rad = Math.min(10, r/4);
+  const zA = narrow ? [.06,.34] : [.19,.39], zB = narrow ? [.66,.93] : [.645,.86], zM = narrow ? [.42,.58] : [.46,.57];
+  const ww = narrow ? 34 : Math.min(92, PW*.1);
+  const mids = mixed(n, 7+n), outs = mixed(n, 31+n), o1 = mixed(n, 3+n), o2 = mixed(n, 11+n);
+  const defs = sv('defs',null, sv('linearGradient',{id:'beamg',gradientUnits:'userSpaceOnUse'},
+    sv('stop',{offset:0,'stop-color':'#f39c12','stop-opacity':.5}), sv('stop',{offset:1,'stop-color':'#f39c12','stop-opacity':.05})));
+  const pipes = sv('g'), plats = [];
+  SC.items = [];
+  for (let i=0;i<n;i++){
+    const s = list[i] || null, st = s ? pipeState(s) : 'idle';
+    const ya = top+r*i, yb = top+r*mids[i]+r/2, yc = top+r*outs[i];
+    const x1 = Math.round(PW*(zA[0]+(zA[1]-zA[0])*(o1[i]+.5)/n)), x2 = Math.round(PW*(zB[0]+(zB[1]-zB[0])*(o2[i]+.5)/n));
+    const cx = Math.round(PW*(zM[0]+(zM[1]-zM[0])*(((i*3)%n)+.5)/n));
+    const full = elbow([[0,ya],[x1,ya],[x1,yb],[x2,yb],[x2,yc],[PW+4,yc]], rad);
+    const slow = {light:1.6, mid:4.2, heavy:9, unknown:5, idle:6}[st];
+    const g = sv('g', s ? {class:'pp',tabindex:0,role:'button','aria-label':`${s.title}, ${STN[st]}${s.activeTokens!=null?`, 다시 열면 ${int(s.activeTokens)} 토큰`:''}`} : {class:'pp',style:'cursor:default'},
+      sv('path',{class:'hit',d:full,'stroke-width':th+14}),
+      sv('path',{class:'edge',d:full,'stroke-width':th+5}),
+      sv('path',{class:'body',d:full,'stroke-width':th}),
+      sv('path',{class:'hi',d:full,'stroke-width':Math.max(2,th-7)}),
+      sv('path',{class:'flow',d:elbow([[0,ya],[x1,ya],[x1,yb],[cx-ww/2,yb]],rad),'stroke-width':narrow?2:3,style:`--d:${slow}s;opacity:${st==='light'?.75:st==='mid'?.5:.3}`}),
+      sv('path',{class:'flow',d:elbow([[cx+ww/2,yb],[x2,yb],[x2,yc],[PW+4,yc]],rad),'stroke-width':narrow?2:3,style:`--d:${st==='heavy'?16:slow}s;opacity:${st==='light'?.75:st==='mid'?.45:.13}`}),
+      sv('rect',{x:0,y:ya-th/2-2,width:5,height:th+4,rx:1.5,fill:'var(--pipe-hi)'}),
+      sv('rect',{x:PW-3,y:yc-th/2-2,width:5,height:th+4,rx:1.5,fill:'var(--pipe-hi)'}));
+    if (s){
+      g.append(inspectWindow(defs, i, cx, yb, ww, th, st, s));
+      if (!narrow) g.append(sv('text',{class:'lb nm',x:8,y:ya-th/2-6,text:s.title}));
+      g.addEventListener('mouseenter', ()=>{ SC.hold = true; aim(i); });
+      g.addEventListener('mouseleave', ()=>{ SC.hold = false; });
+      g.addEventListener('focus', ()=>{ SC.hold = true; aim(i); });
+      g.addEventListener('blur', ()=>{ SC.hold = false; });
+      g.addEventListener('click', ()=>openKey(s.key));
+      g.addEventListener('keydown', e=>{ if (e.key==='Enter' || e.key===' '){ e.preventDefault(); openKey(s.key); } });
+      SC.items.push({s, st, cx, cy:yb, g, ww, bot: yb + (th + (st==='heavy' ? 14 : st==='mid' ? 9 : 6))/2});
+    }
+    pipes.append(g);
+    // 배관공이 밟고 설 수 있는 가로 구간 (배관 윗면)
+    const lip = (th+5)/2;
+    plats.push({x0:0, x1:x1, y:ya-lip}, {x0:x1, x1:x2, y:yb-lip}, {x0:x2, x1:PW+4, y:yc-lip});
+  }
+  // 오른쪽 본관과 바닥, 그 옆에 선 배관공
+  const mw = narrow ? 16 : 24, mx = PW+4+mw/2;
+  const main = sv('g',{class:'pp pl-noev'},
+    sv('path',{class:'body',d:`M${mx},${top-12} V${floorY}`,'stroke-width':mw,style:'stroke-linecap:butt'}),
+    sv('path',{class:'hi',d:`M${mx},${top-12} V${floorY}`,'stroke-width':mw-9,style:'stroke-linecap:butt'}),
+    sv('rect',{x:mx-mw/2-3,y:top-16,width:mw+6,height:6,rx:1.5,fill:'var(--pipe-hi)'}),
+    sv('rect',{x:mx-mw/2-3,y:floorY-6,width:mw+6,height:6,rx:1.5,fill:'var(--pipe-hi)'}));
+  // 배관공은 처음 크기의 30%
+  const sc = (narrow ? .58 : 1) * .3, px = PW+4+mw+(RZ-4-mw-140*sc)/2, py = floorY-190*sc;
+  const fig = plumberFigure();
+  const beam = sv('polygon',{fill:'url(#beamg)',class:'pl-noev pl-beam'}), spot = sv('circle',{r:narrow?20:34,fill:'#f39c12',opacity:.13,class:'pl-noev pl-spot'});
+  const hit = sv('rect',{class:'pl-hit',x:-20,y:-24,width:190,height:220,fill:'transparent',tabindex:0,role:'button',
+    'aria-label':'배관공. 누르면 헤드램프를 켜고 배관 위를 돌아다닙니다. 방향키를 누르면 60초 동안 새는 방울 줍기 한 판.',
+    onclick:()=>wkToggle(), onkeydown:e=>{ if (e.key==='Enter'){ e.preventDefault(); wkToggle(); } }});
+  const wrap = sv('g',{class:'pl-noev'}, fig.g, hit), drops = sv('g',{class:'pl-noev'});
+  // 처음엔 "클릭" 팻말 — 배관공 쪽을 가리키는 작은 나무 팻말, 램프가 켜지면 숨김
+  const sw = narrow ? .6 : 1, sx = px + 140*sc + (narrow ? 3 : 8);
+  const sign = sv('g',{class:'pl-sign', transform:`translate(${sx.toFixed(1)} ${floorY}) scale(${sw})`, 'aria-hidden':'true', onclick:()=>wkToggle()},
+    sv('g',{class:'pl-sign-sw'},
+      sv('rect',{x:27,y:-38,width:5,height:38,rx:1,fill:'#8a5a2b'}),
+      sv('rect',{x:27,y:-38,width:2,height:38,fill:'#a8743f'}),
+      sv('polygon',{points:'2,-48 13,-60 58,-60 58,-36 13,-36',fill:'#f39c12',stroke:'#3a2410','stroke-width':1.6,'stroke-linejoin':'round'}),
+      sv('circle',{cx:53,cy:-55,r:1.4,fill:'#3a2410'}), sv('circle',{cx:53,cy:-41,r:1.4,fill:'#3a2410'}),
+      sv('text',{class:'pl-sign-t',x:34,y:-43.5,'text-anchor':'middle',text:'클릭'})));
+  SC.geo = {head:fig.head, beam, spot, grad:defs.firstChild, hw:narrow?17:28};
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  put(svg, defs, sv('line',{x1:0,y1:floorY+.5,x2:W,y2:floorY+.5,stroke:'var(--line2)'}), pipes, main, drops, beam, spot, sign, wrap);
+  wkMount({fig, wrap, sc, home:px, floorY, maxX:W-136*sc, speed:narrow?65:100, plats, drops});
+  for (const it of SC.items){   // 이름표는 첫 굽이 앞까지만 — 넘치면 줄인다
+    const lb = it.g.querySelector('text.nm'); if (!lb) continue;
+    let name = it.s.title;
+    while (name.length > 2 && lb.getComputedTextLength() > PW*zA[0]-14){ name = name.slice(0,-1); lb.textContent = name.trimEnd()+'…'; }
+  }
+  SC.cur = null; cancelAnimationFrame(SC.raf);
+  const b = $('bubble');
+  if (!SC.items.length){
+    b.hidden = false; b.disabled = true; SC.target = -1;
+    put(b, h('b',{class:'st',text: d.progress.running ? '배관을 살펴보는 중입니다' : '살펴볼 배관이 없어요'}), h('span',{class:'bn',text: d.progress.running ? '대화 기록을 읽고 있어요.' : '이 도구로 나눈 대화 기록이 아직 없습니다.'}));
+    drawBeam(PW*.5, H*.45);
+    return;
+  }
+  b.disabled = false;
+  let worst = 0;
+  SC.items.forEach((it,i)=>{ if ((it.s.activeTokens||0) > (SC.items[worst].s.activeTokens||0)) worst = i; });
+  aim(worst, true);
+}
+function aim(i, now){
+  const it = SC.items[i]; if (!it) return;
+  SC.target = i;
+  SC.items.forEach((x,j)=>x.g.classList.toggle('on', j===i));
+  put($('bubble'), h('b',{class:'st '+it.st,text:STN[it.st]}), h('span',{class:'bt',text:it.s.title}),
+    h('span',{class:'bn'}, it.s.activeTokens != null ? ['다시 열면 ', h('span',{class:'num',text:int(it.s.activeTokens)}), ' 토큰'] : it.s.platform==='antigravity' ? '토큰 기록을 남기지 않는 도구' : '방금 요약된 대화'));
+  $('bubble').hidden = false;
+  const from = SC.cur;
+  cancelAnimationFrame(SC.raf);
+  if (now || !from || WK.on){ drawBeam(it.cx, it.cy); return; }
+  const t0 = performance.now();
+  const step = t => { const k = Math.min(1,(t-t0)/380), e = 1-Math.pow(1-k,3); drawBeam(from.x+(it.cx-from.x)*e, from.y+(it.cy-from.y)*e); if (k<1) SC.raf = requestAnimationFrame(step); };
+  SC.raf = requestAnimationFrame(step);
+}
+function lampAt(ang){   // 헤드램프 위치(화면 좌표). 머리를 ang도 돌렸을 때, 보는 방향까지 반영
+  const a = ang*Math.PI/180, dx = 58-70, dy = 36-104;
+  let lx = 70+dx*Math.cos(a)-dy*Math.sin(a); const ly = 104+dx*Math.sin(a)+dy*Math.cos(a);
+  if (WK.face > 0) lx = 140-lx;
+  return {x:WK.x+lx*WK.sc, y:WK.y+ly*WK.sc};
+}
+function drawBeam(x, y){
+  const g = SC.geo; if (!g || !WK.fig) return;
+  SC.cur = {x, y};
+  let tx = (x-WK.x)/WK.sc; if (WK.face > 0) tx = 140-tx;
+  const ty = (y-WK.y)/WK.sc;
+  const ang = WK.on ? Math.max(-13, Math.min(9, -Math.atan2(ty-36, 58-tx)*180/Math.PI*.45)) : 0;   // 서 있을 땐 고개도 가만히
+  g.head.setAttribute('transform', `rotate(${ang.toFixed(2)} 70 104)`);
+  const L = lampAt(ang);
+  const dx = x-L.x, dy = y-L.y, len = Math.hypot(dx,dy) || 1, nx = -dy/len, ny = dx/len, f = v => v.toFixed(1);
+  g.beam.setAttribute('points', `${f(L.x-nx*4)},${f(L.y-ny*4)} ${f(L.x+nx*4)},${f(L.y+ny*4)} ${f(x+nx*g.hw)},${f(y+ny*g.hw)} ${f(x-nx*g.hw)},${f(y-ny*g.hw)}`);
+  g.grad.setAttribute('x1', f(L.x)); g.grad.setAttribute('y1', f(L.y)); g.grad.setAttribute('x2', f(x)); g.grad.setAttribute('y2', f(y));
+  g.spot.setAttribute('cx', f(x)); g.spot.setAttribute('cy', f(y));
+}
+// 아무도 보고 있지 않을 때는 배관공이 찌꺼기 낀 배관을 차례로 살핀다
+setInterval(()=>{
+  if (WK.on || SC.hold || document.hidden || S.open || $('layer').children.length) return;
+  const dirty = SC.items.map((it,i)=>i).filter(i => SC.items[i].st==='heavy' || SC.items[i].st==='mid');
+  if (dirty.length < 2) return;
+  aim(dirty[(dirty.indexOf(SC.target)+1) % dirty.length]);
+}, 5200);
+
+/* ── 배관공: 평소엔 헤드램프를 끄고 서 있다가, 누르면 램프를 켜고 배관 위를 밟고 돌아다닌다.
+      배관에서 새는 방울을 주워 담고, 방향키를 누르면 60초 한 판 게임이 된다 ── */
+const WK = {on:false, homing:false, manual:false, fig:null, wrap:null, sc:1, home:0, floorY:0, maxX:0, speed:100, plats:[],
+  x:0, y:0, fy:0, vy:0, ground:'floor', ignore:null, ignoreUntil:0, face:-1, phase:0, swing:0, keys:{}, jumpReq:false, dropReq:false,
+  goal:null, pause:0, t:0, idleSince:0, raf:0, game:null, result:null, tgt:null, tgtSince:0};
+const G_PULL = 1600, JUMP_V = 520;   // 화면 픽셀 기준: 한 번 뛰면 약 85px — 배관 서너 줄 위까지
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
+const DR = {list:[], g:null, nextAt:0, best:+(localStorage.getItem('tp-best')||0)};   // 새는 방울
+function wkMount(o){   // 배관실을 다시 그릴 때마다 새 그림에 연결한다 (걷던 자리는 그대로)
+  Object.assign(WK, {fig:o.fig, wrap:o.wrap, sc:o.sc, home:o.home, floorY:o.floorY, maxX:Math.max(0,o.maxX), speed:o.speed, plats:o.plats});
+  if (!WK.on){ WK.x = WK.home; WK.fy = WK.floorY; WK.ground = 'floor'; WK.face = -1; }
+  else if (WK.ground !== 'floor'){ WK.ground = null; }        // 배관 모양이 바뀌었으면 일단 떨어뜨린다
+  WK.x = Math.max(0, Math.min(WK.maxX, WK.x));
+  DR.list = []; DR.g = o.drops;
+  wkApply();
+}
+function wkApply(){
+  const f = WK.fig; if (!f) return;
+  const air = !WK.ground, bounce = air ? 0 : -Math.abs(Math.sin(WK.phase))*3.5*WK.swing;
+  WK.y = WK.fy - 190*WK.sc + bounce*WK.sc;
+  WK.wrap.setAttribute('transform', `translate(${WK.x.toFixed(1)} ${WK.y.toFixed(1)}) scale(${WK.sc})`);
+  f.flip.setAttribute('transform', WK.face > 0 ? 'matrix(-1 0 0 1 140 0)' : 'matrix(1 0 0 1 0 0)');
+  const a = air ? 26 : Math.sin(WK.phase)*24*WK.swing, b = air ? -16 : -a;
+  f.legA.setAttribute('transform', `rotate(${a.toFixed(1)} 57 158)`);
+  f.legB.setAttribute('transform', `rotate(${b.toFixed(1)} 83 158)`);
+  WK.wrap.classList.toggle('pl-walking', WK.on);
+  $('scenesvg').classList.toggle('lamp-off', !WK.on);          // 램프는 돌아다닐 때만 켠다
+}
+function wkStart(manual){
+  if (!WK.fig) return;
+  WK.manual = !!manual; WK.homing = false; WK.idleSince = performance.now();
+  if (WK.on) return;
+  Object.assign(WK, {on:true, goal:null, pause:.5, t:0});
+  DR.nextAt = performance.now() + 600;
+  $('walkhint').classList.add('on');
+  cancelAnimationFrame(SC.raf);
+  wkApply();
+  WK.raf = requestAnimationFrame(wkLoop);
+}
+function wkHome(){ if (WK.on){ WK.homing = true; WK.manual = false; WK.keys = {}; WK.game = null; WK.result = null; wkHud(); } }
+function wkToggle(){ if (!WK.on || WK.homing) wkStart(false); else wkHome(); }
+function wkStop(){
+  Object.assign(WK, {on:false, homing:false, manual:false, keys:{}, x:WK.home, fy:WK.floorY, ground:'floor', face:-1, vy:0, swing:0, phase:0, game:null, result:null});
+  cancelAnimationFrame(WK.raf);
+  for (const d of DR.list) d.el.remove(); DR.list = [];
+  wkApply(); wkHud();
+  $('walkhint').classList.remove('on');
+  if (SC.items.length) aim(Math.max(0, SC.target), true);
+}
+function wkPickGoal(){   // 방울이 없을 때: 찌꺼기 낀 점검창 쪽으로 가는 일이 많고, 가끔은 아무 데나
+  const dirty = SC.items.filter(it => it.st==='heavy' || it.st==='mid');
+  for (let k=0;k<5;k++){
+    const x = dirty.length && Math.random() < .7 ? dirty[Math.floor(Math.random()*dirty.length)].cx - 70*WK.sc : Math.random()*WK.maxX;
+    const g = Math.max(0, Math.min(WK.maxX, x));
+    if (Math.abs(g - WK.x) > 60*WK.sc) return g;
+  }
+  return WK.x > WK.maxX/2 ? WK.maxX*.2 : WK.maxX*.8;
+}
+function wkSeek(tx, ty){   // 목표 지점으로: 위에 있으면 밑에 가서 뛰고, 아래에 있으면 배관 아래로 내려선다
+  const dx = tx - (WK.x + 70*WK.sc), dy = ty - WK.fy, r = {dir: Math.abs(dx) > 5 ? Math.sign(dx) : 0, jump:false, drop:false};
+  if (WK.ground){
+    if (dy < -10 && Math.abs(dx) < 46) r.jump = true;
+    else if (dy > 10 && WK.ground !== 'floor' && Math.abs(dx) < 60) r.drop = true;
+  }
+  return r;
+}
+/* 새는 방울 — 막힌 배관(점검창)에서 떨어져 배관 위나 바닥에 고인다. 배관공이 지나가면 줍는다.
+   게임 장식일 뿐, 실제 토큰 숫자와는 상관없다 */
+function drSpawn(t){
+  const src = SC.items.filter(it => it.st==='heavy' || it.st==='mid'), pool = src.length ? src.concat(src.filter(it => it.st==='heavy')) : SC.items;
+  if (!pool.length || !DR.g) return;
+  const it = pool[Math.floor(Math.random()*pool.length)];
+  const el = sv('g',{class:'pl-drop'}, sv('path',{d:'M0,-9 C3,-4 5,-1 5,2 A5,5 0 0 1 -5,2 C-5,-1 -3,-4 0,-9 Z',fill:'#f39c12'}), sv('ellipse',{cx:-1.8,cy:1,rx:1.3,ry:2,fill:'#fff6cf',opacity:.9}));
+  DR.g.append(el);
+  // 한곳에 몰리지 않게 — 4개 중 3개는 배관 아무 데서나 새고, 나머지는 점검창에서 멀리 튄다
+  if (Math.random() < .75 && WK.plats.length){
+    const W0 = WK.maxX * .16, W1 = Math.max(...WK.plats.map(p => p.x1)) - 8;
+    const x = W0 + Math.random()*(W1 - W0), cand = WK.plats.filter(p => x >= p.x0 && x <= p.x1);
+    const p = cand[Math.floor(Math.random()*cand.length)] || WK.plats[0];
+    DR.list.push({x, y: p.y + 18, vx: (Math.random()-.5)*60, vy: -20 - Math.random()*40, rest:false, born:t, el});
+    return;
+  }
+  const side = Math.random() < .5 ? -1 : 1;
+  DR.list.push({x: it.cx + side*it.ww*(.2+.3*Math.random()), y: it.bot + 7, vx: side*(80+Math.random()*300), vy:-80-Math.random()*140, rest:false, born:t, el});
+}
+function drStep(t, dt){
+  const max = WK.game ? 9 : 6;
+  if (t >= DR.nextAt){ if (DR.list.length < max) drSpawn(t); DR.nextAt = t + (WK.game ? 700 + Math.random()*700 : 1400 + Math.random()*1200); }
+  const bx0 = WK.x + 26*WK.sc, bx1 = WK.x + 114*WK.sc, by0 = WK.fy - 200*WK.sc, by1 = WK.fy + 2;
+  for (let i = DR.list.length-1; i >= 0; i--){
+    const d = DR.list[i];
+    if (!d.rest){
+      d.x = Math.max(4, Math.min(WK.maxX + 120*WK.sc, d.x + d.vx*dt));
+      const ny = d.y + (d.vy = Math.min(700, d.vy + 900*dt))*dt;
+      let land = ny + 7 >= WK.floorY ? WK.floorY : null;
+      if (d.vy >= 0) for (const p of WK.plats) if (d.x >= p.x0 && d.x <= p.x1 && d.y + 7 <= p.y + .5 && ny + 7 >= p.y && (land == null || p.y < land)) land = p.y;
+      if (land != null){ d.y = land - 7; d.rest = true; d.restAt = t; } else d.y = ny;
+    }
+    const age = d.rest ? t - d.restAt : 0;
+    if (age > 25000){ d.el.remove(); DR.list.splice(i,1); continue; }
+    if (d.x >= bx0 - 5 && d.x <= bx1 + 5 && d.y >= by0 - 5 && d.y <= by1 + 5){   // 주웠다
+      d.el.remove(); DR.list.splice(i,1);
+      const pop = sv('text',{class:'pl-pop',x:d.x.toFixed(1),y:(d.y-8).toFixed(1),'text-anchor':'middle',text:'+1'});
+      DR.g.append(pop); setTimeout(()=>pop.remove(), 700);
+      if (WK.game) WK.game.score++;
+      continue;
+    }
+    d.el.setAttribute('transform', `translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`);
+    d.el.style.opacity = age > 23000 ? String(Math.max(0, (25000-age)/2000)) : '';
+  }
+}
+function wkHud(t){
+  const el = $('plhud'); if (!el) return;
+  if (WK.game){
+    const left = Math.max(0, Math.ceil((WK.game.end - t)/1000)), txt = `남은 시간 ${left}초 · 주운 방울 ${WK.game.score}개 · 최고 ${DR.best}개`;
+    if (el.textContent !== txt){ el.textContent = txt; } el.hidden = false; el.classList.remove('done');
+  } else if (WK.result && t < WK.result.until){
+    const txt = `한 판 끝 · ${WK.result.score}개 주움` + (WK.result.rec ? ' · 새 기록!' : ` · 최고 ${DR.best}개`);
+    if (el.textContent !== txt) el.textContent = txt; el.hidden = false; el.classList.add('done');
+  } else el.hidden = true;
+}
+function wkLoop(t){
+  if (!WK.on) return;
+  const dt = WK.t ? Math.max(0, Math.min(.05, (t-WK.t)/1000)) : 0; WK.t = Math.max(WK.t || 0, t);   // 시각이 거꾸로 오면 멈춤(바닥을 뚫고 떨어지지 않게)
+  if (S.open || $('layer').children.length){ WK.raf = requestAnimationFrame(wkLoop); return; }   // 대화 상세·창이 열려 있으면 잠깐 멈춤
+  if (WK.game && t >= WK.game.end){   // 한 판 끝
+    const sc = WK.game.score, rec = sc > DR.best;
+    if (rec){ DR.best = sc; try{ localStorage.setItem('tp-best', String(sc)); }catch(e){} }
+    WK.result = {score:sc, rec, until:t+5000}; WK.game = null; WK.manual = false; WK.idleSince = t;
+  }
+  let dir = (WK.keys.ArrowRight ? 1 : 0) - (WK.keys.ArrowLeft ? 1 : 0), jump = WK.jumpReq, drop = WK.dropReq;
+  WK.jumpReq = WK.dropReq = false;
+  if (dir) WK.idleSince = t;
+  if (WK.homing){
+    if (Math.abs(WK.home - WK.x) < 7 && WK.ground === 'floor'){ wkStop(); return; }
+    const r = wkSeek(WK.home + 70*WK.sc, WK.floorY); dir = r.dir; jump = r.jump; drop = r.drop;
+  } else if (!dir && !jump && !drop){
+    if (WK.manual && !WK.game && t - WK.idleSince > 7000) WK.manual = false;   // 손을 떼고 7초가 지나면 다시 혼자 돌아다닌다
+    if (!WK.manual && !WK.game){
+      if (t - WK.idleSince > 60000) wkHome();                        // 1분 동안 아무도 안 건드리면 제자리로
+      else if (!REDUCED.matches){                                      // 움직임 줄이기 설정이면 혼자 돌아다니지 않는다
+        const fx = WK.x + 70*WK.sc;
+        let best = null, bd = 1e9;
+        for (const d of DR.list){ if (!d.rest || (d.skip && t < d.skip)) continue; const v = Math.abs(d.x - fx) + Math.abs(d.y - WK.fy)*1.5; if (v < bd){ bd = v; best = d; } }
+        if (best){
+          if (best !== WK.tgt){ WK.tgt = best; WK.tgtSince = t; }
+          else if (t - WK.tgtSince > 9000){ best.skip = t + 6000; WK.tgt = null; }   // 못 닿는 방울은 잠깐 포기
+          const r = wkSeek(best.x, best.y + 7); dir = r.dir; jump = r.jump; drop = r.drop; WK.goal = null;
+        } else if (WK.pause > 0) WK.pause -= dt;
+        else {
+          if (WK.goal == null) WK.goal = wkPickGoal();
+          const d = WK.goal - WK.x;
+          if (Math.abs(d) < 4){ WK.goal = null; WK.pause = 1.3 + Math.random()*2; if (Math.random() < .35) jump = true; }
+          else dir = Math.sign(d);
+        }
+      }
+    }
+  }
+  const sp = WK.speed * (WK.homing ? 1.25 : (WK.manual || WK.game) ? 1 : .8);
+  WK.x = Math.max(0, Math.min(WK.maxX, WK.x + dir*sp*dt));
+  if (dir) WK.face = dir;
+  if (jump && WK.ground){ WK.vy = -JUMP_V; WK.ground = null; }
+  if (drop && WK.ground && WK.ground !== 'floor'){ WK.ignore = WK.ground; WK.ignoreUntil = t + 280; WK.ground = null; WK.vy = 60; }
+  const fx = WK.x + 70*WK.sc;
+  if (WK.ground && WK.ground !== 'floor' && (fx < WK.ground.x0 - 2 || fx > WK.ground.x1 + 2)){ WK.ground = null; WK.vy = 0; }   // 배관 끝에서 떨어짐
+  if (!WK.ground){
+    WK.vy = Math.min(900, WK.vy + G_PULL*dt);
+    let ny = WK.fy + WK.vy*dt, land = null;
+    if (WK.vy >= 0){
+      if (ny >= WK.floorY) land = {p:'floor', y:WK.floorY};
+      for (const p of WK.plats){
+        if (p === WK.ignore && t < WK.ignoreUntil) continue;
+        if (fx >= p.x0 && fx <= p.x1 && WK.fy <= p.y + .5 && ny >= p.y && (!land || p.y < land.y)) land = {p, y:p.y};
+      }
+    }
+    const ceil = 200*WK.sc + 2;
+    if (land){ WK.fy = land.y; WK.vy = 0; WK.ground = land.p; }
+    else if (ny < ceil){ WK.fy = ceil; WK.vy = 0; }
+    else WK.fy = ny;
+  }
+  const moving = dir !== 0 && !!WK.ground;
+  WK.swing += ((moving ? 1 : 0) - WK.swing) * Math.min(1, dt*10);
+  if (moving) WK.phase += dt*sp/(14*Math.max(.45, WK.sc)); else if (WK.swing < .02) WK.phase = 0;
+  wkApply();
+  drStep(t, dt);
+  wkHud(t);
+  // 헤드램프는 보는 쪽에 있는 가장 가까운 점검창을 비춘다. 앞에 아무것도 없으면 앞쪽 아래를 비춘다
+  const hx = WK.x + (WK.face > 0 ? 100 : 40)*WK.sc, hy = WK.fy - 150*WK.sc;
+  let best = -1, bd = 1e9;
+  if (SC.hold) best = SC.target;
+  else SC.items.forEach((it,i)=>{ if ((it.cx - hx)*WK.face < -24*WK.sc) return; const d = Math.abs(it.cx - hx) + Math.abs(it.cy - hy)*.6; if (d < bd){ bd = d; best = i; } });
+  if (!SC.hold && best >= 0 && best !== SC.target) aim(best, true);
+  const it = SC.items[best];
+  if (it) drawBeam(it.cx, it.cy);
+  else drawBeam(hx + WK.face*(60+150*WK.sc), WK.fy - 15*WK.sc);
+  WK.raf = requestAnimationFrame(wkLoop);
+}
+const WK_KEYS = {ArrowLeft:1, ArrowRight:1, ArrowUp:1, ArrowDown:1, ' ':1, Escape:1, Enter:1};
+document.addEventListener('keydown', e=>{
+  if (!WK_KEYS[e.key] || e.altKey || e.ctrlKey || e.metaKey || !WK.fig) return;
+  if (S.open || $('layer').children.length) return;
+  const a = document.activeElement, inScene = !!a && $('scene').contains(a);
+  if (a && a !== document.body && !inScene) return;          // 목록·입력칸을 쓰는 중이면 건드리지 않는다
+  if (e.key === 'Escape'){ if (WK.on) wkHome(); return; }
+  if (!WK.on && !inScene) return;                              // 배관실을 고르기 전에는 방향키로 화면을 내리게 둔다
+  if ((e.key === ' ' || e.key === 'Enter') && a && a.closest && a.closest('.pp')) return;
+  if (e.key === 'Enter'){                                      // 걷는 중 Enter = 지금 비추는 대화 열기 (서 있을 땐 배관공 켜기)
+    if (!WK.on) return;
+    e.preventDefault(); e.stopPropagation();
+    const it = SC.items[SC.target]; if (it) openKey(it.s.key);
+    return;
+  }
+  e.preventDefault();
+  const now = performance.now();
+  if (!WK.on) wkStart(true);
+  if (!WK.game){ WK.game = {end: now + 60000, score: 0}; WK.result = null; DR.nextAt = now + 300; }   // 방향키를 누르면 60초 한 판
+  Object.assign(WK, {manual:true, homing:false, goal:null, pause:0, idleSince:now});
+  if (e.key === 'ArrowUp' || e.key === ' ') WK.jumpReq = true;
+  else if (e.key === 'ArrowDown') WK.dropReq = true;
+  else WK.keys[e.key] = true;
+}, true);
+document.addEventListener('keyup', e=>{ delete WK.keys[e.key]; });
+window.addEventListener('blur', ()=>{ WK.keys = {}; });
+function renderStats(){
+  const d = S.data, ss = d.sessions;
+  const total = ss.reduce((a,s)=>a+s.size,0), est = ss.reduce((a,s)=>a+s.estSafe,0);
+  const heavy = ss.filter(s=>s.level==='heavy').length;
+  const cell = (k,v,unit,sub,cls,on) => h(on?'button':'div',{class:'stat '+(cls||''),onclick:on,type:on?'button':null},
+    h('span',{class:'k',text:k}), h('span',{class:'v'}, h('span',{class:'num',text:v}), unit?h('small',{text:unit}):null), h('span',{class:'d',text:sub}));
+  const [ev,eu] = size(est).split(' '), [bv,bu] = size(d.backupBytes).split(' ');
+  put($('stats'), 
+    cell('대화 기록', int(ss.length), '개', size(total)+' 차지'),
+    cell('안전하게 비울 수 있음', (est?'약 ':'')+ev, eu, 'AI가 다시 읽지 않는 구간의 도구 결과', 'gold', ()=>{ S.only='est'; $('only').value='est'; S.sort='est'; $('sort').value='est'; S.shown=80; renderRows(); }),
+    cell('열면 무거운 대화', int(heavy), '개', '다시 열면 10만 토큰 넘게 읽음', '', ()=>{ S.only='heavy'; $('only').value='heavy'; S.sort='gain'; $('sort').value='gain'; S.shown=80; renderRows(); }),
+    cell('백업 보관함', bv, bu, d.backupCount ? `백업 ${int(d.backupCount)}개 · 관리하기` : '아직 백업 없음', '', openBackups));
+}
+function renderTabs(){
+  const t = S.data.totals, all = S.data.sessions.length;
+  const mk = (id,name,n) => h('button',{class:'tab',role:'tab','aria-selected':String(S.platform===id),onclick:()=>{S.platform=id;S.shown=80;renderTabs();renderRows();renderScene();}},
+    name, h('span',{class:'num',text:int(n)}));
+  put($('tabs'), mk('all','전체',all), ...['claude','codex','antigravity'].map(p=>mk(p,NAMES[p],t[p].count)));
+}
+function canPick(s){ return !s.isLive && s.analyzed; }
+function renderRows(){
+  const list = visible(), body=$('rows');
+  const max = Math.max(1, ...list.slice(0,S.shown).map(s=>s.size));
+  put(body, ...list.slice(0,S.shown).map(s=>{
+    const ck = h('input',{type:'checkbox','aria-label':s.title+' 고르기',disabled:!canPick(s),
+      title: s.isLive ? '방금 전까지 쓰이던 대화라 지금은 정리할 수 없습니다' : null,
+      onclick:e=>{ e.stopPropagation(); e.target.checked ? S.sel.add(s.key) : S.sel.delete(s.key); renderAct(); syncAll(); }});
+    ck.checked = S.sel.has(s.key);
+    const est = !s.analyzed ? h('span',{class:'muted',text:'읽는 중'})
+      : s.estSafe > 102400 ? h('span',{class:'num gold',text:'약 '+size(s.estSafe)})
+      : s.estDeep > 102400 ? h('span',{class:'muted',title:'깊은 정리를 고르면 줄일 수 있습니다',text:'깊은 정리만'})
+      : h('span',{class:'muted',text:'거의 없음'});
+    const tok = !s.analyzed ? h('span',{class:'muted',text:'읽는 중'})
+      : s.activeTokens != null ? [h('i',{class:'lv '+s.level}), h('span',{class:'num',text:int(s.activeTokens)}), h('span',{class:'muted',text:' 토큰'})]
+      : h('span',{class:'muted',text: s.platform==='antigravity' ? '기록 없음' : '요약 직후'});
+    return h('tr',{class:'row'+(S.open===s.key?' on':''),onclick:()=>{S.open=s.key;renderRows();renderDrawer();}},
+      h('td',{class:'c-ck'}, h('label',{class:'ck',onclick:e=>e.stopPropagation()}, ck)),
+      h('td',{class:'c-t'},
+        h('div',{class:'t',text:s.title}),
+        h('div',{class:'m'}, h('span',{class:'tag',text:TAGS[s.platform]}), [folder(s.project), s.lastActive].filter(Boolean).join(' · '),
+          s.isLive ? h('span',{class:'chip live',text:'사용 중'}) : null,
+          compactedChip(s),
+          s.backups.length ? h('span',{class:'chip',text:'백업 '+s.backups.length}) : null),
+        advNode(s, advise(s))),
+      h('td',{class:'r c-s'}, h('span',{class:'num',text:size(s.size)}),
+        h('div',{class:'szbar'}, h('i',{style:`width:${s.size/max*100}%`}), h('i',{class:'h',style:`width:${Math.min(s.estSafe,s.size)/max*100}%`}))),
+      h('td',{class:'r c-e'}, est),
+      h('td',{class:'r c-k'}, tok));
+  }));
+  const none = list.length===0;
+  $('tbl').hidden = none; $('empty').hidden = !none;
+  if (none){
+    const d=S.data, p=S.platform;
+    $('empty').textContent = d.progress.running && !d.sessions.length ? '대화 기록을 찾고 있습니다.'
+      : (p!=='all' && !d.totals[p].found) ? `이 PC에서 ${NAMES[p]} 기록 폴더를 찾지 못했습니다. (${d.roots[p]})`
+      : (S.q||S.only!=='all') ? '조건에 맞는 대화가 없습니다. 검색어나 보기 조건을 바꿔 보세요.' : '대화 기록이 없습니다.';
+  }
+  $('more').hidden = list.length <= S.shown;
+  $('morebtn').textContent = `더 보기 (${int(list.length - S.shown)}개 남음)`;
+  syncAll();
+}
+function syncAll(){
+  const list = visible().slice(0,S.shown).filter(canPick);
+  const on = list.filter(s=>S.sel.has(s.key)).length;
+  const a = $('all'); a.checked = on>0 && on===list.length; a.indeterminate = on>0 && on<list.length; a.disabled = !list.length;
+}
+function renderAct(){
+  const picked = S.data.sessions.filter(s=>S.sel.has(s.key));
+  $('act').classList.toggle('show', picked.length>0 && !S.quit);
+  $('selcount').textContent = `${int(picked.length)}개 고름`;
+  const est = picked.reduce((a,s)=>a+s.estSafe,0);
+  const cn = picked.filter(s=>!compactBlock(s)).length;
+  $('selsum').textContent = (est > 102400 ? `· 안전 정리로 약 ${size(est)} 비울 수 있음` : '· 안전 정리로 비울 것은 거의 없음') + (cn ? ` · 컴팩트할 수 있는 대화 ${int(cn)}개` : '');
+  $('cgo').classList.toggle('pri', cn > 0); $('go').classList.toggle('pri', cn === 0);
+}
+
+/* ── 창 · 서랍 ── */
+function closeLayer(){ $('layer').replaceChildren(); if(closeLayer.back){ try{closeLayer.back.focus();}catch(e){} closeLayer.back=null; } }
+function escClose(e){ if(e.key==='Escape' && !escClose.locked){ if($('layer').children.length){ closeLayer(); } else if(S.open){ S.open=null; renderRows(); renderDrawer(); } } }
+function showModal(node, lock){
+  closeLayer.back = closeLayer.back || document.activeElement;
+  escClose.locked = !!lock;
+  const shade = h('div',{class:'shade',onclick:e=>{ if(e.target===shade && !escClose.locked) closeLayer(); }}, node);
+  put($('layer'), shade);
+  const f = node.querySelector('[autofocus]') || node.querySelector('button'); if (f) f.focus();
+}
+function modal(title, body, foot, opt){
+  opt = opt||{};
+  return h('div',{class:'modal'+(opt.narrow?' narrow':''),role:'dialog','aria-modal':'true','aria-label':title},
+    h('div',{class:'mh'}, h('h2',{text:title}), opt.noClose?null:h('button',{class:'x','aria-label':'닫기',onclick:closeLayer,text:'×'})),
+    h('div',{class:'mb'}, body), foot ? h('div',{class:'mf'}, foot) : null);
+}
+function ask(title, text, okLabel, danger){
+  return new Promise(resolve=>{
+    const done = v => { closeLayer(); resolve(v); };
+    showModal(modal(title, h('p',{class:'note',style:'margin:0 0 14px',text}),
+      [h('span'), h('div',{class:'btns',style:'margin:0'}, h('button',{class:'btn',onclick:()=>done(false),text:'취소',autofocus:true}),
+        h('button',{class:'btn '+(danger?'danger':'pri'),onclick:()=>done(true),text:okLabel}))], {narrow:true,noClose:true}));
+  });
+}
+
+function renderDrawer(){
+  const old = document.getElementById('drawer'); if (old) old.remove();
+  const s = S.data && S.data.sessions.find(x=>x.key===S.open);
+  if (!s) return;
+  const close = ()=>{ S.open=null; renderRows(); renderDrawer(); };
+  const dead = Math.min(s.deadBytes, s.size), hatch = Math.min(s.estSafe, dead);
+  const pct = n => (s.size ? n/s.size*100 : 0)+'%';
+  let advice;
+  if (s.activeTokens == null) advice = s.platform==='antigravity' ? '이 도구는 토큰 기록을 남기지 않아 읽는 양을 알 수 없습니다.' : '방금 요약된 대화라 아직 잰 값이 없습니다. 다시 열면 요약본만 읽으므로 가볍습니다.';
+  else if (s.level==='heavy') advice = `이 대화를 다시 열면 첫 마디부터 ${int(s.activeTokens)} 토큰을 읽습니다. 새 대화로 시작하거나, 그 창에서 /compact 로 요약한 뒤 이어 가는 편이 가볍습니다.`;
+  else if (s.level==='mid') advice = `다시 열면 ${int(s.activeTokens)} 토큰을 읽습니다. 주제가 바뀌면 새 대화를 여는 편이 좋습니다.`;
+  else advice = `다시 열면 ${int(s.activeTokens)} 토큰을 읽습니다. 가벼운 대화입니다.`;
+  const openBtns = [], adv = advise(s);
+  if (!compactBlock(s)) openBtns.push(h('button',{class:'btn sm'+(adv && adv.kind==='compact' ? ' pri' : ''),onclick:()=>{ S.sel=new Set([s.key]); S.open=null; renderRows(); renderAct(); renderDrawer(); openCompact(); },text:'이 대화 컴팩트 진행'}));
+  if (s.deepLink && !S.data.demo) openBtns.push(h('a',{class:'btn sm',href:s.deepLink,text:'앱에서 열기'}));
+  if (s.canCli) openBtns.push(h('button',{class:'btn sm',onclick:()=>openVia(s,'cli'),text:'터미널에서 이어 하기'}));
+  openBtns.push(h('button',{class:'btn sm',onclick:()=>openVia(s,'reveal'),text:'폴더에서 보기'}));
+  if (s.platform!=='antigravity') openBtns.push(h('button',{class:'btn sm',onclick:async()=>{ try{ await navigator.clipboard.writeText('/compact'); toast('/compact 를 복사했습니다. 그 대화 창에 붙여 넣으세요.'); }catch(e){ toast('복사하지 못했습니다. 직접 /compact 를 입력해 주세요.'); } },text:'/compact 복사'}));
+
+  const d = h('aside',{class:'drawer',role:'dialog','aria-label':'대화 자세히'},
+    h('div',{style:'display:flex;justify-content:space-between;gap:12px'}, h('div',null, h('span',{class:'tag',text:TAGS[s.platform]}), s.isLive?h('span',{class:'chip live',style:'margin-left:0',text:'사용 중'}):null),
+      h('button',{class:'x','aria-label':'닫기',onclick:close,text:'×'})),
+    h('h2',{style:'margin-top:10px',text:s.title}),
+    h('dl',{class:'kv'},
+      h('dt',{text:'작업 폴더'}), h('dd',{text:s.project||'알 수 없음'}),
+      h('dt',{text:'마지막 사용'}), h('dd',{class:'num',text:s.lastActive}),
+      h('dt',{text:'요약된 횟수'}), h('dd',{text: s.platform==='antigravity' ? '알 수 없음' : s.compactCount+'번'}),
+      h('dt',{text:'기록 파일'}), h('dd',{class:'path',text:s.path})),
+    h('div',{class:'sec'}, h('h3',{text:'디스크 '+size(s.size)}),
+      h('div',{class:'comp',role:'img','aria-label':`AI가 다시 읽지 않는 구간 ${size(dead)}, 다시 읽는 구간 ${size(s.size-dead)}`},
+        h('i',{class:'h',style:'width:'+pct(hatch)}), h('i',{style:'width:'+pct(dead-hatch)}), h('i',{class:'a',style:'width:'+pct(s.size-dead)})),
+      h('p',{class:'note'}, 'AI가 다시 읽지 않는 구간 ', h('b',{class:'num',text:size(dead)}), ' · 다시 읽는 구간 ', h('b',{class:'num',text:size(s.size-dead)})),
+      h('p',{class:'note'}, s.estSafe>102400 ? ['안전 정리로 ', h('b',{class:'gold num',text:'약 '+size(s.estSafe)}), ' 비울 수 있습니다.'] : '안전 정리로 비울 것은 거의 없습니다.',
+        s.estDeep - s.estSafe > 102400 ? [' 깊은 정리까지 하면 ', h('b',{class:'num',text:'약 '+size(s.estDeep)}), '.'] : null),
+      h('div',{class:'btns'}, h('button',{class:'btn sm pri',disabled:!canPick(s),onclick:()=>{ S.sel=new Set([s.key]); renderRows(); renderAct(); openPreview(); },text:'이 대화 정리 미리 보기'}))),
+    h('div',{class:'sec'}, h('h3',{text:'다시 열면 AI가 읽는 양'}),
+      h('p',{class:'note',style:'margin-top:0'}, s.activeTokens!=null ? [h('i',{class:'lv '+s.level}), h('b',{class:'num',text:int(s.activeTokens)+' 토큰'}), s.level!=='unknown'?' · '+LEVEL[s.level]:'',
+        s.contextWindow ? ` (한 번에 볼 수 있는 한도 ${int(s.contextWindow)})` : '', s.tokensNote?` · ${s.tokensNote}`:''] : null),
+      advNode(s, adv),
+      h('p',{class:'note',text:advice}),
+      h('div',{class:'btns'}, openBtns)),
+    h('div',{class:'sec'}, h('h3',{text:'백업'}),
+      s.backups.length ? [...s.backups].reverse().map((b,i)=>h('div',{class:'bk'},
+          h('div',null, h('div',{text:`${b.at||'날짜 모름'} · ${b.mode}`}), h('div',{class:'muted num',style:'font-size:13px',text:`원본 ${size(b.origBytes)} → 보관 ${size(b.backupBytes)}`})),
+          i===0 ? h('button',{class:'btn sm',onclick:()=>restore(s.key,s.title),text:'되돌리기'}) : h('span',{class:'muted',style:'font-size:13px',text:'앞의 것부터'})))
+        : h('p',{class:'note',style:'margin-top:0',text:'아직 정리한 적이 없습니다.'}),
+      s.backups.length ? h('div',{class:'btns'}, h('button',{class:'btn sm danger',onclick:()=>removeBackups([s.key], s.title),text:'이 대화의 백업 지우기'})) : null));
+  const shade = h('div',{class:'shade',id:'drawer',onclick:e=>{ if(e.target===shade) close(); }}, d);
+  document.body.append(shade);
+}
+async function openVia(s, mode){
+  const r = await api('/api/open',{key:s.key, mode});
+  toast(r.msg || (r.ok ? '열었습니다.' : '열지 못했습니다.'));
+}
+
+/* ── 정리 ── */
+let deepMode = false;
+async function openPreview(){
+  const keys = [...S.sel]; if(!keys.length) return;
+  const body = h('div'), foot = h('div',{style:'display:contents'});
+  const paint = (title, lock) => showModal(modal(title, body, foot, {noClose:lock}), lock);
+  const modeCard = (deep, name, text) => h('label',{class:'mode'+(deepMode===deep?' on':'')},
+    h('input',{type:'radio',name:'mode',checked:deepMode===deep,onchange:()=>{ deepMode=deep; run(); }}), h('b',{text:name}), h('span',{text}));
+  async function run(){
+    put(body, 
+      h('div',{class:'modes'}, modeCard(false,'안전 정리','AI가 다시 읽지 않는 구간만 줄입니다. AI의 기억에는 아무 영향이 없습니다.'),
+        modeCard(true,'깊은 정리','다시 읽는 구간의 오래된 도구 결과도 줄입니다. 다시 열 때 가벼워지지만, 줄인 결과의 뒷부분은 AI가 기억하지 못합니다.')),
+      h('p',{class:'note',id:'pvlabel',text:'얼마나 줄어드는지 계산하고 있습니다. 파일은 아직 건드리지 않습니다.'}), h('div',{class:'prog'}, h('i',{id:'pvbar'})));
+    put(foot, h('span'), h('button',{class:'btn',onclick:closeLayer,text:'닫기'}));
+    paint('정리 미리 보기');
+    const mine = run.n = (run.n||0)+1;
+    const r = await job('/api/preview',{keys,deep:deepMode}, j=>{ const b=$('pvbar'); if(b && mine===run.n) b.style.width=(j.total? j.done/j.total*100:0)+'%'; });
+    if (mine !== run.n || !$('pvlabel')) return;
+    if (!r.ok){ $('pvlabel').textContent = r.msg; return; }
+    const can = r.results.filter(x=>!x.skipped && !x.nothing);
+    put(body, body.firstChild, resultTable(r, true),
+      h('p',{class:'note'}, '원본은 압축해서 백업 보관함에 둡니다. ', h('b',{text:'디스크가 실제로 다 비워지는 것은 나중에 백업을 지운 뒤'}), '입니다.'));
+    put(foot, 
+      h('div',null, h('b',{class:'num gold',text: can.length ? size(r.savedBytes)+' 줄어듦' : '줄일 것이 없습니다'}),
+        h('span',{class:'muted',text: can.length ? ` · ${size(r.beforeBytes)} → ${size(r.afterBytes)}` : ''})),
+      h('div',{class:'btns',style:'margin:0'}, h('button',{class:'btn',onclick:closeLayer,text:'닫기'}),
+        h('button',{class:'btn pri',disabled:!can.length,onclick:()=>doClean(can.map(x=>x.key)),text:`${can.length}개 정리하기`})));
+  }
+  async function doClean(ks){
+    put(body, h('p',{class:'note',id:'pvlabel',style:'margin-top:0',text:'정리하는 중입니다. 이 창을 닫지 말아 주세요.'}), h('div',{class:'prog'}, h('i',{id:'pvbar'})));
+    put(foot, h('span',{class:'muted',text:'끝날 때까지 잠시만 기다려 주세요.'}));
+    paint('정리하는 중', true);
+    const r = await job('/api/clean',{keys:ks,deep:deepMode}, j=>{ const b=$('pvbar'), l=$('pvlabel'); if(b) b.style.width=(j.total? j.done/j.total*100:0)+'%'; if(l && j.label) l.textContent='정리하는 중: '+j.label; });
+    escClose.locked = false;
+    S.sel.clear();
+    await load();
+    if (!r.ok){ put(body, h('p',{class:'note',text:r.msg})); put(foot, h('span'), h('button',{class:'btn',onclick:closeLayer,text:'닫기'})); paint('정리하지 못했습니다'); return; }
+    const done = r.results.filter(x=>!x.skipped && !x.nothing);
+    put(body, 
+      h('div',{class:'sum'},
+        h('div',null, h('div',{class:'k',text:'줄어든 양'}), h('div',{class:'v num gold',text:size(r.savedBytes)})),
+        h('div',null, h('div',{class:'k',text:'백업으로 보관 중'}), h('div',{class:'v num',text:size(r.backupBytes)})),
+        h('div',null, h('div',{class:'k',text:'지금 실제로 비워진 양'}), h('div',{class:'v num',text:size(Math.max(0,r.savedBytes-r.backupBytes))}))),
+      deepMode && r.estTokens ? h('p',{class:'note'}, '이 대화들을 다시 열 때 읽는 양이 ', h('b',{class:'num',text:'약 '+int(r.estTokens)+' 토큰'}), ' 줄어듭니다. (어림값입니다. 실제 값은 다음에 열면 목록에 반영됩니다.)') : null,
+      h('ol',{class:'next'}, h('li',null, h('b',{text:'정리한 대화를 한 번 열어 보세요.'}), ' 이상이 있으면 그 대화의 "되돌리기"로 원래대로 돌아갑니다.'),
+        h('li',null, h('b',{text:'문제가 없으면 백업을 지우세요.'}), ` 보관함을 비우면 ${size(r.backupBytes)}가 더 비워집니다.`)),
+      resultTable(r, false));
+    put(foot, h('span',{class:'muted',text: r.skipped ? `${r.skipped}개는 건너뛰었습니다.` : ''}),
+      h('div',{class:'btns',style:'margin:0'}, h('button',{class:'btn',onclick:openBackups,text:'백업 보관함'}), h('button',{class:'btn pri',onclick:closeLayer,text:'확인'})));
+    paint(done.length ? `${done.length}개 대화를 정리했습니다` : '정리한 대화가 없습니다');
+  }
+  run();
+}
+function resultTable(r, preview){
+  const what = x => { const a=[]; if(x.trimmed) a.push(`도구 결과 ${int(x.trimmed)}건`); if(x.images) a.push(`이미지 ${int(x.images)}장`); if(x.dropped) a.push(`지난 요약본 ${int(x.dropped)}개`); return a.join(' · '); };
+  return h('table',{class:'pv',style:'margin-top:4px'},
+    h('thead',null, h('tr',null, h('th',{text:'대화'}), h('th',{class:'r',style:'width:190px',text:preview?'지금 → 정리 후':'정리 전 → 후'}), h('th',{class:'r',style:'width:110px',text:'줄어드는 양'}))),
+    h('tbody',null, r.results.map(x => (x.skipped || x.nothing)
+      ? h('tr',null, h('td',null, h('div',{class:'t',text:x.title}), h('div',{class:'why',text: x.skipped ? '건너뜀: '+x.reason : (x.note || '줄일 것이 없습니다.')})), h('td',{class:'r muted num',text:size(x.beforeBytes)}), h('td',{class:'r muted',text:'—'}))
+      : h('tr',null, h('td',null, h('div',{class:'t',text:x.title}), h('div',{class:'why',text:what(x)})),
+          h('td',{class:'r num',text:`${size(x.beforeBytes)} → ${size(x.afterBytes)}`}), h('td',{class:'r num gold',text:size(x.savedBytes)})))));
+}
+
+/* ── 컴팩트(요약) 대신 시키기 ── */
+function openCompact(){
+  const picked = S.data.sessions.filter(s=>S.sel.has(s.key)); if(!picked.length) return;
+  const drop = new Set();
+  const body = h('div'), foot = h('div',{style:'display:contents'});
+  const paint = (title, lock) => showModal(modal(title, body, foot, {noClose:lock}), lock);
+  const box = (k,v) => h('div',null, h('div',{class:'k',text:k}), h('div',{class:'v num',text:v}));
+  function draw(){
+    const rows = picked.filter(s=>!drop.has(s.key)).map(s=>({s, why:compactBlock(s), a:advise(s)}))
+      .sort((a,b)=> (!!a.why)-(!!b.why) || (b.s.activeTokens||0)-(a.s.activeTokens||0));
+    const can = rows.filter(x=>!x.why), old = can.filter(x=>x.a && x.a.kind==='keep');
+    const read = can.reduce((a,x)=>a+x.s.activeTokens,0);
+    put(body,
+      h('div',{class:'sum'}, box('컴팩트할 대화', int(can.length)+'개'), box('요약하면서 읽는 양', '약 '+int(read)+' 토큰'), box('걸리는 시간', can.length ? `약 ${can.length}~${can.length*3}분` : '—')),
+      old.length ? h('div',{class:'banner'}, h('span',{text:`오래된 창 ${old.length}개가 들어 있습니다. 다시 쓸 창이 아니라면 요약하는 데만 토큰이 듭니다.`}),
+        h('button',{class:'btn sm',onclick:()=>{ old.forEach(x=>drop.add(x.s.key)); draw(); },text:'오래된 창 빼기'})) : null,
+      h('table',{class:'pv',style:'margin-top:4px'},
+        h('thead',null, h('tr',null, h('th',{text:'대화'}), h('th',{class:'r',style:'width:150px',text:'지금 읽는 양'}))),
+        h('tbody',null, rows.map(x=>h('tr',null,
+          h('td',null, h('div',{class:'t',text:x.s.title}), x.why ? h('div',{class:'why',text:'건너뜀: '+x.why}) : advNode(x.s, x.a)),
+          h('td',{class:'r num'+(x.why?' muted':''),text: x.s.activeTokens!=null ? int(x.s.activeTokens)+' 토큰' : '—'}))))),
+      h('ol',{class:'next'},
+        h('li',null, h('b',{text:'요약하는 동안 그 대화를 한 번 다 읽습니다.'}), ' 위에 적힌 만큼 사용량(토큰)이 들고, 그 뒤로 그 대화를 쓸 때마다 읽는 양이 줄어듭니다.'),
+        h('li',null, h('b',{text:'요약문은 Claude Code가 씁니다.'}), ' 이 프로그램은 화면 없이 그 대화를 열어 /compact 를 대신 보냅니다. 요약하면 세부 내용은 줄거리만 남고, 원본은 백업 보관함에 두어 되돌릴 수 있습니다.'),
+        h('li',null, h('b',{text:'컴팩트할 창이 열려 있다면 먼저 닫아 주세요.'}), ' 열어 둔 창에는 요약이 반영되지 않습니다.')));
+    put(foot, h('span',{class:'muted',text: rows.length-can.length ? `${rows.length-can.length}개는 건너뜁니다.` : ''}),
+      h('div',{class:'btns',style:'margin:0'}, h('button',{class:'btn',onclick:closeLayer,text:'닫기'}),
+        h('button',{class:'btn pri',disabled:!can.length,onclick:()=>go(can.map(x=>x.s.key)),text:`${can.length}개 컴팩트 진행`})));
+    paint('컴팩트(요약) 진행');
+  }
+  async function go(keys){
+    put(body, h('p',{class:'note',id:'pvlabel',style:'margin-top:0',text:'Claude Code에게 요약을 시키고 있습니다. 이 창을 닫지 말아 주세요.'}), h('div',{class:'prog'}, h('i',{id:'pvbar'})));
+    put(foot, h('span',{class:'muted',text:'한 개에 1~3분쯤 걸립니다. 끝날 때까지 기다려 주세요.'}));
+    paint('컴팩트하는 중', true);
+    const r = await job('/api/compact',{keys}, j=>{ const b=$('pvbar'), l=$('pvlabel');
+      if(b) b.style.width=(j.total ? Math.min(100,(j.done+.12)/j.total*100) : 0)+'%';
+      if(l && j.label) l.textContent=`요약하는 중 (${Math.min(j.done+1,j.total)} / ${j.total}): ${j.label}`; });
+    escClose.locked = false;
+    S.sel.clear();
+    await load();
+    if (!r.ok){ put(body, h('p',{class:'note',text:r.msg})); put(foot, h('span'), h('button',{class:'btn',onclick:closeLayer,text:'닫기'})); paint('컴팩트하지 못했습니다'); return; }
+    const done = r.results.filter(x=>!x.skipped);
+    put(body,
+      done.length ? h('div',{class:'sum'}, box('컴팩트한 대화', int(done.length)+'개'),
+        h('div',null, h('div',{class:'k',text:'다시 열 때 읽는 양'}), h('div',{class:'v num gold',text: r.afterKnown ? `${tokShort(r.tokensBefore)} → ${tokShort(r.tokensAfter)}` : `${tokShort(r.tokensBefore)} → 요약본만`})),
+        box('요약하느라 읽은 양', '약 '+tokShort(r.tokensBefore))) : null,
+      done.length ? h('ol',{class:'next'},
+        h('li',null, h('b',{text:'컴팩트한 대화를 한 번 열어 보세요.'}), ' 그 창이 열려 있었다면 닫았다가 다시 열어야 요약된 상태로 이어집니다. 다시 연 창 맨 아래에 "/compact"와 "압축된 세션" 표시가 보이면 된 것입니다. 이 목록에서도 "컴팩트함" 표시와 줄어든 읽는 양으로 확인할 수 있습니다.'),
+        h('li',null, h('b',{text:'문제가 없으면 백업을 지우세요.'}), ' 이상이 있으면 그 대화의 "되돌리기"로 요약 전 모습으로 돌아갑니다.')) : null,
+      h('table',{class:'pv',style:'margin-top:4px'},
+        h('thead',null, h('tr',null, h('th',{text:'대화'}), h('th',{class:'r',style:'width:230px',text:'읽는 양 (요약 전 → 후)'}))),
+        h('tbody',null, r.results.map(x => x.skipped
+          ? h('tr',null, h('td',null, h('div',{class:'t',text:x.title}), h('div',{class:'why',text: (x.code==='failed'?'':'건너뜀: ')+x.reason})), h('td',{class:'r muted',text:'—'}))
+          : h('tr',null, h('td',null, h('div',{class:'t',text:x.title}), h('div',{class:'why',text:`${x.seconds}초 걸림`})),
+              h('td',{class:'r num gold',text:`${int(x.tokensBefore)} → ${x.tokensAfter!=null ? int(x.tokensAfter) : '요약본만'}`}))))));
+    put(foot, h('span',{class:'muted',text: r.skipped ? `${r.skipped}개는 하지 못했습니다.` : ''}),
+      h('div',{class:'btns',style:'margin:0'}, h('button',{class:'btn',onclick:openBackups,text:'백업 보관함'}), h('button',{class:'btn pri',onclick:closeLayer,text:'확인'})));
+    paint(done.length ? `${done.length}개 대화를 컴팩트했습니다` : '컴팩트한 대화가 없습니다');
+  }
+  draw();
+}
+
+/* ── 백업 ── */
+async function restore(key, title, force){
+  const s0 = S.data.sessions.find(x=>x.key===key), top = s0 && s0.backups[s0.backups.length-1];
+  const wasCompact = !!(top && /^요약\(/.test(top.mode));
+  if (!force && !await ask(wasCompact ? '요약 전으로 되돌릴까요?' : '정리 전으로 되돌릴까요?', wasCompact
+    ? `"${title}" 을(를) 컴팩트(요약)하기 전 모습으로 되돌립니다. 다시 열면 예전처럼 많은 양을 읽게 됩니다. 되돌리고 나면 이 백업은 사라집니다.`
+    : `"${title}" 을(를) 가장 최근 정리 전 모습으로 되돌립니다. 정리한 뒤에 이어 한 대화가 있으면 뒤에 그대로 붙여 둡니다. 되돌리고 나면 이 백업은 사라집니다.`, '되돌리기')) return;
+  showModal(modal('되돌리는 중', h('div',null, h('p',{class:'note',style:'margin-top:0',text:'원본을 되돌리고 있습니다. 큰 대화는 조금 걸립니다.'}), h('div',{class:'prog'}, h('i',{style:'width:60%'}))), null, {narrow:true,noClose:true}), true);
+  const r = await job('/api/restore',{key, force:!!force});
+  escClose.locked = false; closeLayer();
+  if (r.ok){ await load(); toast(r.keptNewBytes ? '되돌렸습니다. 정리 뒤에 이어 한 대화는 그대로 붙여 두었습니다.' : wasCompact ? '요약 전 모습으로 되돌렸습니다.' : '정리 전 모습으로 되돌렸습니다.'); return; }
+  if (r.code === 'conflict'){
+    if (await ask('파일이 예상과 다릅니다', r.msg, '지금 모습을 보관하고 되돌리기', true)) return restore(key, title, true);
+    return;
+  }
+  await ask('되돌리지 못했습니다', r.msg || '알 수 없는 이유로 실패했습니다.', '확인');
+}
+async function removeBackups(keys, label){
+  const total = keys.length;
+  if (!await ask('백업을 지울까요?', `${label} 의 백업을 지웁니다. 지우면 정리 전으로 되돌릴 수 없고, 이 동작은 취소할 수 없습니다. 정리한 대화를 열어 보고 문제가 없을 때 지우세요.`, total>1?`${total}개 대화의 백업 지우기`:'백업 지우기', true)) return;
+  const r = await api('/api/delete-backups',{keys});
+  await load();
+  toast(r.ok ? `백업을 지워 ${size(r.freedBytes)}를 비웠습니다.` : (r.msg||'지우지 못했습니다.'));
+  if (document.querySelector('.modal')) openBackups();
+}
+function openBackups(){
+  const d = S.data;
+  const withBak = d.sessions.filter(s=>s.backups.length).map(s=>({key:s.key,title:s.title,platform:s.platform,n:s.backups.length,bytes:s.backups.reduce((a,b)=>a+b.backupBytes,0),at:s.backups[s.backups.length-1].at,gone:false}))
+    .concat(d.orphanBackups.map(o=>({key:o.key,title:o.title||'(이름 없는 대화)',platform:o.platform,n:1,bytes:o.backupBytes,at:'',gone:true})));
+  withBak.sort((a,b)=>b.bytes-a.bytes);
+  const body = withBak.length ? h('div',null,
+      h('p',{class:'note',style:'margin:0 0 8px',text:'정리할 때마다 원본을 압축해 여기에 둡니다. 되돌리면 원본이 돌아오고, 지우면 그만큼 디스크가 비워집니다.'}),
+      withBak.map(b=>h('div',{class:'bk'},
+        h('div',{style:'min-width:0'}, h('div',{class:'t',text:b.title}), h('div',{class:'m'}, h('span',{class:'tag',text:TAGS[b.platform]}), `백업 ${b.n}개 · ${size(b.bytes)}${b.at?' · '+b.at:''}${b.gone?' · 대화 파일이 지금은 없음':''}`)),
+        h('div',{class:'btns',style:'margin:0;flex:none'}, h('button',{class:'btn sm',onclick:()=>restore(b.key,b.title),text:'되돌리기'}), h('button',{class:'btn sm danger',onclick:()=>removeBackups([b.key], `"${b.title}"`),text:'지우기'})))))
+    : h('p',{class:'note',style:'margin:0 0 14px',text:'보관 중인 백업이 없습니다. 대화를 정리하면 원본이 여기에 보관됩니다.'});
+  showModal(modal('백업 보관함', body, [
+    h('span',{class:'muted num',text: withBak.length ? `모두 ${size(d.backupBytes)}` : ''}),
+    h('div',{class:'btns',style:'margin:0'}, withBak.length>1 ? h('button',{class:'btn danger',onclick:()=>removeBackups(withBak.map(b=>b.key), `대화 ${withBak.length}개`),text:'전부 지우기'}) : null,
+      h('button',{class:'btn',onclick:closeLayer,text:'닫기'}))]));
+}
+
+/* ── 이어 붙이기 ── */
+$('q').addEventListener('input', e=>{ S.q=e.target.value; S.shown=80; renderRows(); });
+$('only').addEventListener('change', e=>{ S.only=e.target.value; S.shown=80; renderRows(); });
+$('sort').addEventListener('change', e=>{ S.sort=e.target.value; S.shown=80; renderRows(); });
+$('morebtn').addEventListener('click', ()=>{ S.shown+=120; renderRows(); });
+$('all').addEventListener('change', e=>{ for(const s of visible().slice(0,S.shown).filter(canPick)) e.target.checked ? S.sel.add(s.key) : S.sel.delete(s.key); renderRows(); renderAct(); });
+$('clear').addEventListener('click', ()=>{ S.sel.clear(); renderRows(); renderAct(); });
+$('go').addEventListener('click', openPreview);
+$('cgo').addEventListener('click', openCompact);
+$('rescan').addEventListener('click', async()=>{ await api('/api/scan',{force:false}); await load(); });
+$('quit').addEventListener('click', async()=>{
+  if (!await ask('프로그램을 끌까요?', '끄면 이 화면은 더 움직이지 않습니다. 다시 쓰려면 실행 파일을 다시 켜면 됩니다. 정리한 내용과 백업은 그대로 남습니다.', '끄기')) return;
+  S.quit = true;
+  try { await api('/api/quit',{}); } catch(e){}
+  document.querySelector('.wrap').replaceChildren(h('div',{style:'padding:120px 0'}, h('b',{style:'font-size:13px;letter-spacing:.34em',text:'TOKEN PLUMBER'}), h('h1',{style:'font-weight:600;letter-spacing:-.03em',text:'프로그램을 껐습니다'}), h('p',{class:'muted',text:'이 탭은 닫아도 됩니다.'})));
+  $('act').classList.remove('show');
+});
+// 화면 바탕색: 기본은 검정, 흰색을 고르면 그 선택을 기억한다
+function curTheme(){ return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'; }
+function paintTheme(){ const c = curTheme(); for (const b of document.querySelectorAll('.theme button')) b.setAttribute('aria-pressed', String(b.dataset.t === c)); }
+for (const b of document.querySelectorAll('.theme button')) b.addEventListener('click', ()=>{
+  document.documentElement.setAttribute('data-theme', b.dataset.t);
+  try { localStorage.setItem('tp-theme', b.dataset.t); } catch(e){}
+  paintTheme();
+});
+paintTheme();
+document.addEventListener('keydown', escClose);
+let rz; window.addEventListener('resize', ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(S.data) renderScene(); },150); });
+$('bubble').addEventListener('click', ()=>{ const it = SC.items[SC.target]; if (it) openKey(it.s.key); });
+load();
+</script>
+</body>
+</html>

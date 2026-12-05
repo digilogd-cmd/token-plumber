@@ -1,0 +1,19 @@
+# 개인 자료 — 절대 같이 내보내지 않는다
+plumber_data/
+backups/
+optimized_history.json
+scan_data.js
+_old_v4/
+
+# 내부 문서
+제품화_검증_리포트_*.md
+완료_보고_*.md
+
+__pycache__/
+*.pyc
+*.tmp
+*.part
+
+# 캡처는 공개용(docs/public)만 — 나머지에는 실제 대화 제목이 찍혀 있다
+docs/*
+!docs/public/
