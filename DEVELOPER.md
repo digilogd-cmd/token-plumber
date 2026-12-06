@@ -8,7 +8,7 @@
 | `plumber_server.py` | 127.0.0.1 전용 HTTP 서버. 문지기(Host·Origin·Sec-Fetch-Site·토큰) + 작업 큐. `index.html` 한 장만 내준다. |
 | `index.html` | 화면. 외부 파일을 하나도 부르지 않는다(글꼴·스크립트·CDN 없음). |
 | `plumber_demo.py` | 세 도구와 같은 모양의 가짜 기록 생성기. `--demo` 와 시험이 같이 쓴다. |
-| `test_plumber.py` | 자동 시험 39개. `python test_plumber.py` (약 50초, 임시 폴더만 사용). |
+| `test_plumber.py` | 자동 시험 44개. `python test_plumber.py` (약 50초, 임시 폴더만 사용). |
 | `plumber_data/` | 실행 중 생기는 개인 자료: `state.json`(백업 장부) · `scan_cache.json` · `backups/`. 배포물에 넣지 않는다. |
 
 ## 핵심 개념: '안 읽는 구간'
@@ -30,9 +30,13 @@
 2. 구조 분석 후 임시 파일에 새 내용을 끝까지 쓴다(fsync).
 3. 바뀐 게 없으면 그만둔다. 있으면 원본을 gzip 으로 백업(sha256 기록).
 4. 다른 프로그램이 열어 뒀나(윈도우 `CreateFileW` 독점 열기) → 크기·수정 시각이 처음과 같은가 → `os.replace`.
-5. 수정 시각을 원래대로 되돌리고, 장부에 `afterBytes` · `afterTail`(끝 4KB 지문)을 적는다.
+5. 수정 시각을 원래대로 되돌리고, 장부에 `afterBytes` · `afterTail`(끝 4KB 지문) · `afterSha256`(정리 직후 파일 전체 지문)을 적는다.
 
-되돌리기는 `afterBytes` 위치의 지문이 맞으면 "원본 + 그 뒤에 덧붙은 바이트"로 복원한다. 안 맞으면 멈추고, 강제일 때는 지금 모습을 먼저 백업한 뒤 덮어쓴다(그것도 다시 되돌릴 수 있다).
+되돌리기는 `afterBytes` 까지의 전체 지문(`afterSha256`, 없으면 끝 4KB 지문)이 맞으면 "원본 + 그 뒤에 덧붙은 바이트"로 복원한다. 안 맞으면 멈추고, 강제일 때는 지금 모습을 먼저 백업한 뒤 덮어쓴다(그것도 다시 되돌릴 수 있다). 앞부분을 같은 길이로 고쳐 쓴 경우도 전체 지문으로 잡는다(5.2.1).
+
+**장부를 믿지 않는다(5.2.1).** 장부(`state.json`)에 적힌 백업 위치가 보관 폴더(`plumber_data/backups`) 밖이면 되돌리기·지우기를 하지 않는다(`_owned_backup`). 예전 판 백업은 읽기만 하고, 보관 폴더 밖이면 지우지 않는다. 안티그래비티 되돌리기(`_restore_steps`)는 모든 파일이 그 대화 폴더 안인지, 백업이 있는지, 정리 뒤 바뀌었는지를 **먼저 다 살핀 뒤** 한꺼번에 쓴다. 바뀐 파일이 있으면 아무것도 쓰지 않고 멈추고, 강제일 때는 바뀐 파일의 지금 모습을 "되돌리기 전 모습"으로 보관한 뒤 되돌린다.
+
+Codex 기록 폴더는 환경 변수 `CODEX_HOME` 이 있으면 그쪽(`CODEX_HOME/sessions`, `session_index.jsonl`)을 본다.
 
 ## 보안
 
@@ -73,7 +77,7 @@
 ## 컴팩트(요약) 대신 시키기 (5.1)
 
 - **요약문은 이 프로그램이 쓰지 않는다.** `plumber_server.claude_compact_runner` 가 `claude --resume <id> -p /compact --output-format json` 을 그 대화의 작업 폴더에서 화면 없이 돌린다(인자 배열, shell 없음). 2.1.335 에서 확인한 동작: 같은 대화 파일 끝에 줄을 덧붙이기만 하고(앞부분은 그대로), `system/compact_boundary` 줄이 하나 늘고, 그 줄의 `compactMetadata` 에 `preTokens` · `postTokens` 가 적힌다. 결과 JSON 의 `usage` 는 0 이라 토큰 수는 기록 파일에서 읽는다.
-- `plumber_core.compact_session` 순서: 대상 확인(`compact_eligibility`) → 쓰이는 중인지 → 원본 gzip 백업 → 실행기 → **요약 표시가 정확히 하나 늘었고, 원래 길이까지의 지문이 백업과 같은지** 확인 → 아니면 백업으로 되살리고 실패로 알림. 성공하면 마지막 사용 시각을 원래대로 돌리고 장부에 `mode: '요약(/compact)'`, `noAppend: True` 로 적는다.
+- `plumber_core.compact_session` 순서: 대상 확인(`compact_eligibility`) → 쓰이는 중인지 → 원본 gzip 백업 → 실행기 → **요약 표시가 정확히 하나 늘었고, 원래 길이까지의 지문이 백업과 같은지** 확인 → 아니면 백업으로 되살리고 실패로 알림. 되살리기 전에 파일이 바뀌어 있었으면(요약하는 사이 이어 쓴 말이 있을 수 있다) 그 모습을 "요약 실패 때 모습"으로 먼저 보관한다(5.2.1). 성공하면 마지막 사용 시각을 원래대로 돌리고 장부에 `mode: '요약(/compact)'`, `noAppend: True` 로 적는다.
 - 대신 요약하지 않는 것: Claude Code 가 아닌 대화 / 작업 폴더(cwd)가 없어진 대화 / 기록 폴더 이름이 `claude_project_dir(cwd)` 와 다른 파일(폴더를 옮기기 전 자리에 남은 사본 — `--resume` 은 새 폴더 쪽 파일을 열기 때문에, 이걸 막지 않으면 엉뚱한 파일이 백업 없이 요약된다) / 최근 3분 안에 쓰인 대화 / 2만 토큰이 안 되는 대화.
 - 되돌리기: 요약 뒤에 이어 쓴 줄은 요약문에 매달려 있어서 원본 뒤에 붙일 수 없다. 그래서 `noAppend` 백업은 이어 쓴 내용이 있으면 멈추고, 강제일 때 지금 모습을 따로 보관한 뒤 원본만 되살린다.
 - 둘러보기(`--demo`)와 자동 시험은 `plumber_demo.fake_compact_runner` 를 쓴다(같은 모양의 줄을 덧붙임). 진짜 Claude Code 는 부르지 않는다.

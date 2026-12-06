@@ -375,6 +375,27 @@ class Restore(Base):
         self.assertTrue(os.path.exists(precious), '보관 폴더 밖의 파일은 장부에 있어도 지우지 않는다')
         self.assertIsNone(st.record(key))
 
+    def test_same_length_edit_in_the_front_is_noticed(self):
+        path, sid, _ = self.codex()
+        st = self.store()
+        core.clean_session(self.cfg, st, self.sess('codex', path, sid))
+        key = core.make_key('codex', path)
+        data = bytearray(open(path, 'rb').read())
+        i = data.index(b'"text":"') + 8
+        data[i] = ord('Z') if data[i] != ord('Z') else ord('Y')   # 앞쪽 사용자 글 한 글자만, 길이는 그대로
+        with open(path, 'wb') as f:
+            f.write(bytes(data))
+        old = time.time() - 86400
+        os.utime(path, (old, old))
+        h_mod = sha(path)
+        out = core.restore_session(self.cfg, st, key)
+        self.assertEqual(out.get('code'), 'conflict', out)
+        self.assertEqual(sha(path), h_mod, '경고 없이 덮어쓰지 않는다')
+        out = core.restore_session(self.cfg, st, key, force=True)
+        self.assertTrue(out['ok'] and out['forced'], out)
+        self.assertTrue(core.restore_session(self.cfg, st, key)['ok'])
+        self.assertEqual(sha(path), h_mod, '고친 모습도 다시 꺼낼 수 있다')
+
     def test_old_version_backups_are_imported_and_restorable(self):
         path, sid, _ = self.codex()
         original = open(path, 'rb').read()
@@ -467,6 +488,69 @@ class Antigravity(Base):
         out = core.restore_session(self.cfg, st, core.make_key('antigravity', tp))
         self.assertTrue(out['ok'], out)
         self.assertEqual(snap, dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in snap))
+
+
+    def cleaned(self):
+        cid, info = self.make()
+        tp = info['transcript']
+        st = self.store()
+        steps_dir = os.path.join(os.path.dirname(os.path.dirname(tp)), 'steps')
+        snap = dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in info['step_sizes'])
+        core.clean_session(self.cfg, st, self.sess('antigravity', tp, cid), deep=True)
+        after = dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in info['step_sizes'])
+        return tp, st, steps_dir, snap, after, core.make_key('antigravity', tp)
+
+    def test_tampered_ledger_never_deletes_outside_the_backup_folder(self):
+        tp, st, steps_dir, snap, after, key = self.cleaned()
+        victim = os.path.join(self.root, 'precious')
+        os.makedirs(victim)
+        with open(os.path.join(victim, 'keep.txt'), 'w') as f:
+            f.write('지우면 안 됨')
+        st.data['backups'][key]['entries'][-1]['backupFile'] = victim
+        st.save()
+        out = core.restore_session(self.cfg, self.store(), key, force=True)
+        self.assertFalse(out['ok'])
+        self.assertEqual(out['code'], 'outside')
+        self.assertTrue(os.path.isfile(os.path.join(victim, 'keep.txt')), '보관 폴더 밖은 지우지 않는다')
+        self.assertEqual(after, dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in snap))
+
+    def test_conflict_writes_nothing_and_force_keeps_the_changed_file(self):
+        tp, st, steps_dir, snap, after, key = self.cleaned()
+        trimmed = [i for i in snap if snap[i] != after[i]]
+        self.assertGreater(len(trimmed), 2)
+        changed = os.path.join(steps_dir, str(trimmed[0]), 'output.txt')
+        with open(changed, 'ab') as f:
+            f.write('정리 뒤에 덧붙은 내용'.encode('utf-8'))
+        h_changed = sha(changed)
+        now = dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in snap)
+        out = core.restore_session(self.cfg, st, key)
+        self.assertEqual(out['code'], 'conflict')
+        self.assertEqual(now, dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in snap),
+                         '멈췄으면 어떤 파일도 바뀌지 않는다')
+        out = core.restore_session(self.cfg, st, key, force=True)
+        self.assertTrue(out['ok'] and out['forced'], out)
+        self.assertEqual(snap, dict((i, sha(os.path.join(steps_dir, str(i), 'output.txt'))) for i in snap))
+        self.assertEqual(st.record(key)['entries'][-1]['mode'], '되돌리기 전 모습')
+        out = core.restore_session(self.cfg, st, key)            # 보관해 둔 지금 모습을 다시 꺼낸다
+        self.assertTrue(out['ok'], out)
+        self.assertEqual(sha(changed), h_changed)
+
+
+class CodexHome(Base):
+    def test_codex_home_is_respected(self):
+        alt = os.path.join(self.root, 'codex-elsewhere')
+        old = os.environ.get('CODEX_HOME')
+        os.environ['CODEX_HOME'] = alt
+        try:
+            cfg = core.Config(data_dir=os.path.join(self.root, 'data2'))
+        finally:
+            if old is None:
+                os.environ.pop('CODEX_HOME', None)
+            else:
+                os.environ['CODEX_HOME'] = old
+        self.assertEqual(core.norm_path(cfg.roots['codex']), core.norm_path(os.path.join(alt, 'sessions')))
+        self.assertEqual(core.norm_path(self.cfg.roots['codex']),
+                         core.norm_path(os.path.join(self.home, '.codex', 'sessions')), '시험용 home 은 그대로')
 
 
 class Analysis(Base):
@@ -754,9 +838,35 @@ class Compact(Base):
             r = core.compact_session(self.cfg, st, s, 'x', runner)
             self.assertEqual(r['code'], 'failed', runner.__name__)
             self.assertEqual(sha(path), h0, runner.__name__)
-            self.assertIsNone(st.record(s['key']), runner.__name__)
+            rec = st.record(s['key'])
+            if runner is explodes:                               # 파일을 건드리지 않았으면 남길 것도 없다
+                self.assertIsNone(rec)
+            else:                                                # 바뀐 모습은 '요약 실패 때 모습'으로만 남는다
+                self.assertEqual([e['mode'] for e in rec['entries']], ['요약 실패 때 모습'], runner.__name__)
+                core.delete_backups(self.cfg, st, s['key'])
         self.assertIn('로그인이 풀렸습니다', core.compact_session(self.cfg, st, s, 'x', crashes)['reason'])
+        core.delete_backups(self.cfg, st, s['key'])
         self.assertEqual([f for _, _, fs in os.walk(self.cfg.backup_dir) for f in fs], [])
+
+    def test_words_typed_while_compact_fails_are_kept(self):
+        path, s = self.make()
+        st, h0 = self.store(), sha(path)
+        said = '요약하는 동안 새로 한 말'
+
+        def user_types_then_fails(exe, sess, timeout):
+            with open(sess['path'], 'ab') as f:
+                f.write(demo.cl_user(self.ids, None, said, sess['sessionId'], sess['project'])[1])
+            return {'ok': False, 'msg': '시간 초과'}
+
+        r = core.compact_session(self.cfg, st, s, 'x', user_types_then_fails)
+        self.assertEqual(r['code'], 'failed')
+        self.assertEqual(sha(path), h0, '대화 파일은 요약 전 모습')
+        self.assertIn('요약 실패 때 모습', r['reason'])
+        old = time.time() - 86400
+        os.utime(path, (old, old))
+        out = core.restore_session(self.cfg, st, s['key'])
+        self.assertTrue(out['ok'], out)
+        self.assertIn(said, ''.join(t or '' for t in texts_of(read_lines(path))), '새로 한 말은 되찾을 수 있다')
 
     def test_conversations_it_must_not_compact(self):
         st = self.store()

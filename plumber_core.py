@@ -26,7 +26,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-VERSION = '5.2.0'
+VERSION = '5.2.1'
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 PLATFORMS = ('claude', 'codex', 'antigravity')
@@ -59,9 +59,12 @@ class Config(object):
         self.home = os.path.abspath(home or os.path.expanduser('~'))
         self.data_dir = os.path.abspath(data_dir or os.path.join(APP_DIR, 'plumber_data'))
         self.live_sec = live_sec
+        # Codex 는 CODEX_HOME 이 있으면 그 폴더를 쓴다 (시험처럼 home 을 직접 준 경우는 그 안의 .codex)
+        env_codex = os.environ.get('CODEX_HOME') if home is None else None
+        self.codex_home = os.path.abspath(os.path.expanduser(env_codex)) if env_codex else os.path.join(self.home, '.codex')
         self.roots = {
             'claude': os.path.join(self.home, '.claude', 'projects'),
-            'codex': os.path.join(self.home, '.codex', 'sessions'),
+            'codex': os.path.join(self.codex_home, 'sessions'),
             'antigravity': os.path.join(self.home, '.gemini', 'antigravity', 'brain'),
         }
         self.backup_dir = os.path.join(self.data_dir, 'backups')
@@ -109,7 +112,14 @@ def atomic_write_json(path, obj):
         json.dump(obj, f, ensure_ascii=False, indent=1)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    for i in range(8):                 # 백신 등이 방금 쓴 파일을 잠깐 붙잡으면 윈도우가 '액세스 거부'를 낸다
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 7:
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 def read_json(path, default):
@@ -650,7 +660,7 @@ ANALYZERS = {'claude': analyze_claude, 'codex': analyze_codex, 'antigravity': an
 
 def load_codex_titles(cfg):
     titles = {}
-    idx = os.path.join(cfg.home, '.codex', 'session_index.jsonl')
+    idx = os.path.join(cfg.codex_home, 'session_index.jsonl')
     try:
         with open(idx, 'r', encoding='utf-8', errors='replace') as f:
             for line in f:
@@ -1118,6 +1128,7 @@ def _clean_jsonl(cfg, store, sess, deep, dry_run, tick):
             'id': stamp + '-' + hashlib.sha1(os.urandom(8)).hexdigest()[:6], 'kind': 'file', 'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'mode': '깊은 정리' if deep else '안전 정리', 'backupFile': bak, 'backupBytes': os.path.getsize(bak),
             'origBytes': st0.st_size, 'sha256': sha, 'afterBytes': after, 'afterTail': tail_digest(path, after),
+            'afterSha256': _prefix_sha256(path, after),        # 앞부분을 같은 길이로 고쳐 써도 알아채도록 전체 지문
             'trimmed': trimmed, 'images': images, 'dropped': dropped,
         }
         store.push(sess, entry)
@@ -1238,7 +1249,18 @@ def compact_session(cfg, store, sess, exe, runner, timeout=1500):
     if not good:
         msg = r.get('msg') or '요약이 끝났다는 표시가 기록에 남지 않았습니다.'
         untouched = bool(st1 and same_stat(st0, st1))
+        kept = None
         if not untouched:
+            if st1:                              # 요약하는 사이 이어 쓴 말이 있을 수 있다 → 지금 모습을 먼저 보관
+                kstamp = now_stamp()
+                kbak = os.path.join(cfg.backup_dir, 'claude', sess['key'], kstamp + '-failed-compact.jsonl.gz')
+                try:
+                    ksha, korig = gzip_copy(path, kbak)
+                    kept = {'id': kstamp + '-fail', 'kind': 'file', 'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                            'mode': '요약 실패 때 모습', 'backupFile': kbak, 'backupBytes': os.path.getsize(kbak),
+                            'origBytes': korig, 'sha256': ksha}
+                except Exception:
+                    kept = None
             try:
                 _put_back(path, bak, sha, st0)
                 untouched = True
@@ -1249,7 +1271,19 @@ def compact_session(cfg, store, sess, exe, runner, timeout=1500):
                 os.remove(bak)
             except OSError:
                 pass
+            if kept:
+                size_now = os.path.getsize(path)
+                kept.update(afterBytes=size_now, afterTail=tail_digest(path, size_now),
+                            afterSha256=_prefix_sha256(path, size_now))
+                store.push(sess, kept)
+                return _skip('요약하지 못했습니다: %s (대화는 요약 전 모습으로 되돌렸습니다. 요약하는 사이 바뀐 모습은 '
+                             '백업 보관함에 "요약 실패 때 모습"으로 남겨 두었습니다.)' % msg, 'failed', sess, st0.st_size)
             return _skip('요약하지 못했습니다: %s (대화는 원래 그대로입니다.)' % msg, 'failed', sess, st0.st_size)
+        if kept:                                 # 되살리지 못했으면 지금 파일이 곧 그 모습이라 따로 둘 필요가 없다
+            try:
+                os.remove(kept['backupFile'])
+            except OSError:
+                pass
         entry = {'id': stamp + '-keep', 'kind': 'file', 'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                  'mode': '요약 실패 전 모습', 'backupFile': bak, 'backupBytes': os.path.getsize(bak),
                  'origBytes': st0.st_size, 'sha256': sha, 'afterBytes': None, 'afterTail': None}
@@ -1264,7 +1298,7 @@ def compact_session(cfg, store, sess, exe, runner, timeout=1500):
         'id': stamp + '-' + hashlib.sha1(os.urandom(8)).hexdigest()[:6], 'kind': 'file',
         'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'), 'mode': '요약(/compact)',
         'backupFile': bak, 'backupBytes': os.path.getsize(bak), 'origBytes': st0.st_size, 'sha256': sha,
-        'afterBytes': after, 'afterTail': tail_digest(path, after),
+        'afterBytes': after, 'afterTail': tail_digest(path, after), 'afterSha256': _prefix_sha256(path, after),
         'noAppend': True,          # 요약 뒤에 이어 쓴 줄은 원본 뒤에 붙일 수 없다 (요약문에 매달려 있다)
         'tokensBefore': tok0, 'tokensAfter': tok1,
     }
@@ -1355,8 +1389,11 @@ def restore_session(cfg, store, key, force=False):
     platform, path = rec['platform'], rec['path']
     if not is_inside(path, cfg.roots[platform]):
         return {'ok': False, 'code': 'outside', 'msg': '이 프로그램이 다루는 폴더 밖의 파일입니다.'}
+    owned = _owned_backup(cfg, entry)
+    if not owned and not (entry.get('legacy') and entry.get('kind') == 'file'):   # 예전 판 백업은 읽기만 허용
+        return {'ok': False, 'code': 'outside', 'msg': '장부에 적힌 백업 위치가 이 프로그램의 보관 폴더 밖입니다. 되돌리지 않았습니다.'}
     if entry.get('kind') == 'steps':
-        return _restore_steps(store, key, entry, force)
+        return _restore_steps(cfg, store, key, rec, entry, force)
     bak = entry['backupFile']
     if not os.path.isfile(bak):
         return {'ok': False, 'code': 'lost', 'msg': '백업 파일이 사라졌습니다: %s' % bak}
@@ -1370,8 +1407,10 @@ def restore_session(cfg, store, key, force=False):
             return {'ok': False, 'code': 'live', 'msg': '방금 전까지 쓰이던 대화입니다. 그 창을 닫고 잠시 뒤에 다시 해 주세요.'}
         after = entry.get('afterBytes')
         tail = entry.get('afterTail')
+        whole = entry.get('afterSha256')
         if after is not None and st.st_size >= after and (tail is None or tail_digest(path, after) == tail) \
-                and (tail is not None or st.st_size == after):
+                and (tail is not None or st.st_size == after) \
+                and (whole is None or _prefix_sha256(path, after) == whole):
             appended_from = after
             if entry.get('noAppend') and st.st_size > after:
                 if not force:
@@ -1423,13 +1462,15 @@ def restore_session(cfg, store, key, force=False):
         if st is not None:
             os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
         store.pop(key)
-        try:
-            os.remove(bak)
-        except OSError:
-            pass
+        if owned:                              # 보관 폴더 밖의 파일은 읽기만 하고 지우지 않는다
+            try:
+                os.remove(bak)
+            except OSError:
+                pass
         if safety:
             size_now = os.path.getsize(path)
-            safety.update(afterBytes=size_now, afterTail=tail_digest(path, size_now))
+            safety.update(afterBytes=size_now, afterTail=tail_digest(path, size_now),
+                          afterSha256=_prefix_sha256(path, size_now))
             store.push({'key': key, 'platform': platform, 'sessionId': rec.get('sessionId', ''),
                         'path': path, 'title': rec.get('title', '')}, safety)
         return {'ok': True, 'restoredBytes': os.path.getsize(path), 'keptNewBytes': kept, 'forced': bool(safety)}
@@ -1443,29 +1484,85 @@ def restore_session(cfg, store, key, force=False):
                 pass
 
 
-def _restore_steps(store, key, entry, force):
-    restored = skipped = 0
+def _owned_backup(cfg, entry):
+    """장부에 적힌 백업이 이 프로그램의 보관 폴더(또는 예전 판 보관 폴더) 안에 있는지. 밖이면 읽지도 지우지도 않는다."""
+    target = entry.get('backupFile') or ''
+    if not target:
+        return False
+    if is_inside(target, cfg.backup_dir) and norm_path(target) != norm_path(cfg.backup_dir):
+        return True
+    return bool(entry.get('legacy') and is_inside(target, os.path.join(APP_DIR, 'backups')))
+
+
+def _restore_steps(cfg, store, key, rec, entry, force):
+    """
+    안티그래비티 '깊은 정리'를 되돌린다.
+    먼저 전부 살펴보고(쓰기 없음), 문제가 없을 때만 한꺼번에 되돌린다.
+    정리한 뒤 바뀐 파일이 있으면 멈추고, force 면 그 파일들의 지금 모습을 먼저 보관한 뒤 되돌린다.
+    """
+    bdir = entry['backupFile']
+    conv_dir = os.path.dirname(os.path.dirname(os.path.dirname(rec['path'])))
+    plan, changed = [], []
     for f in entry.get('files', []):
-        p, bak = f['path'], f['backupFile']
-        if not os.path.isfile(bak) or not os.path.isdir(os.path.dirname(p)):
-            skipped += 1
-            continue
-        if os.path.isfile(p) and file_sha1(p) != f.get('afterSha1') and not force:
-            skipped += 1
-            continue
-        tmp = '%s.plumber-restore-%d.tmp' % (p, os.getpid())
-        with open_backup(bak) as src, open(tmp, 'wb') as out:
-            shutil.copyfileobj(src, out)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(tmp, p)
-        restored += 1
-    if skipped and not force:
+        p, bak = f.get('path') or '', f.get('backupFile') or ''
+        if not (is_inside(p, conv_dir) and is_inside(p, cfg.roots['antigravity'])
+                and is_inside(bak, bdir) and norm_path(bak) != norm_path(bdir)):
+            return {'ok': False, 'code': 'outside', 'msg': '장부에 적힌 파일 위치가 이 대화 폴더 밖입니다. 되돌리지 않았습니다.'}
+        if not os.path.isfile(bak):
+            return {'ok': False, 'code': 'lost', 'msg': '백업 파일이 사라졌습니다: %s' % bak}
+        if not os.path.isdir(os.path.dirname(p)):
+            return {'ok': False, 'code': 'lost', 'msg': '대화 폴더가 사라져 되돌릴 자리가 없습니다.'}
+        if os.path.isfile(p) and file_sha1(p) != f.get('afterSha1'):
+            changed.append(f)
+        plan.append(f)
+    if changed and not force:
         return {'ok': False, 'code': 'conflict',
-                'msg': '정리한 뒤로 바뀐 파일이 %d개 있습니다. 계속하면 그 파일들도 원본으로 덮어씁니다.' % skipped}
+                'msg': '정리한 뒤로 바뀐 파일이 %d개 있습니다. 그대로 되돌리면 지금 내용이 원본으로 덮어써집니다. '
+                       '(계속하면 지금 모습을 먼저 따로 보관한 뒤 되돌립니다.)' % len(changed)}
+
+    safety = None
+    if changed:                                  # force: 바뀐 파일의 지금 모습을 먼저 보관
+        stamp = now_stamp()
+        sdir = os.path.join(cfg.backup_dir, 'antigravity', key, stamp + '-before-restore')
+        kept = []
+        for f in changed:
+            sbak = os.path.join(sdir, os.path.basename(f['backupFile']))
+            sha, orig = gzip_copy(f['path'], sbak)
+            kept.append({'step': f.get('step'), 'path': f['path'], 'backupFile': sbak, 'origBytes': orig,
+                         'sha256': sha, 'afterSha1': None, 'backupBytes': os.path.getsize(sbak)})
+        safety = {'id': stamp + '-keep', 'kind': 'steps', 'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                  'mode': '되돌리기 전 모습', 'backupFile': sdir, 'backupBytes': sum(x['backupBytes'] for x in kept),
+                  'origBytes': sum(x['origBytes'] for x in kept), 'afterBytes': None, 'files': kept,
+                  'trimmed': len(kept)}
+
+    restored_sha1 = {}
+    for f in plan:
+        p = f['path']
+        tmp = '%s.plumber-restore-%d.tmp' % (p, os.getpid())
+        h = hashlib.sha1()
+        try:
+            with open_backup(f['backupFile']) as src, open(tmp, 'wb') as out:
+                for chunk in iter(lambda: src.read(1 << 20), b''):
+                    h.update(chunk)
+                    out.write(chunk)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, p)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        restored_sha1[norm_path(p)] = h.hexdigest()
     store.pop(key)
-    shutil.rmtree(entry['backupFile'], ignore_errors=True)
-    return {'ok': True, 'restoredFiles': restored, 'keptNewBytes': 0, 'forced': bool(force)}
+    shutil.rmtree(bdir, ignore_errors=True)
+    if safety:
+        for x in safety['files']:
+            x['afterSha1'] = restored_sha1.get(norm_path(x['path']))
+        store.push({'key': key, 'platform': 'antigravity', 'sessionId': rec.get('sessionId', ''),
+                    'path': rec['path'], 'title': rec.get('title', '')}, safety)
+    return {'ok': True, 'restoredFiles': len(plan), 'keptNewBytes': 0, 'forced': bool(safety)}
 
 
 def delete_backups(cfg, store, key):
